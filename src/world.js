@@ -282,7 +282,7 @@ export function tileColor(t, x, y) {
     case T.PATH: return P.dirt;
     case T.DARKSTONE: return '#4a4448';
     case T.DARKWALL: return '#38333a';
-    case T.CAMPFIRE: return P.dirt;
+    case T.CAMPFIRE: return 'rgba(40,30,20,0)'; // drawn as a glowing prop instead
     case T.TENT: return '#6a5a7a';
     case T.ALTAR: return '#5a4a5a';
     case T.BRIDGE: return P.wood;

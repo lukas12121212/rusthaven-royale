@@ -96,9 +96,13 @@ function keyOutBackground(img) {
 const IMG_NAMES = ['player', 'player-front', 'player-back', 'ally', 'ally-front', 'enemy', 'enemy-front',
   // class sprites: chosen on the start screen — echo (time), magnet (hook), dash (sprint)
   'char-echo', 'char-echo-back', 'char-magnet', 'char-dash',
-  // per-class run frames are NOT files — they're tinted canvas copies of the
-  // player run cycle, generated below in tintRunFrames(). Never listed here:
-  // these names would 404 as image requests.
+  // PYTHON-GENERATED echo side-run frames (sprites-echo/run_right_00..07.png):
+  // copied into assets/ as char-echo-srun-1..8 — a real side run cycle for echo
+  'char-echo-srun-1', 'char-echo-srun-2', 'char-echo-srun-3', 'char-echo-srun-4',
+  'char-echo-srun-5', 'char-echo-srun-6', 'char-echo-srun-7', 'char-echo-srun-8',
+  'char-echo-idle-1', 'char-echo-idle-2', 'char-echo-idle-3', 'char-echo-idle-4',
+  // per-class run frames are NOT files — they're derived canvas copies of the
+  // class portraits, generated below. Never listed here: 404s as image requests.
   'player-walk-front-1', 'player-walk-front-2', 'player-walk-side-1', 'player-walk-side-2', 'player-walk-back-1', 'player-walk-back-2',
   'player-idle-1', 'player-idle-2', 'player-idle-3',
   'player-idle-new-1', 'player-idle-new-2', 'player-idle-new-3',
@@ -217,8 +221,19 @@ function spriteFor(base, facing, moving, walkT) {
       }
       if (moving) {
         const f4 = (Math.floor(walkT * 10) % 4) + 1;
+        // ECHO SPECIAL: real side-run frames from the user's python sprite set
+        // (left runs the same frames flipped by the draw code)
+        if (window.__selectedChar === 'echo' && (facing === 'left' || facing === 'right')) {
+          const f8 = (Math.floor(walkT * 10) % 8) + 1;
+          if (okImg(`char-echo-srun-${f8}`)) return `char-echo-srun-${f8}`;
+        }
         const runKey = `${clsBase}-run-${facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side'}-${f4}`;
         if (okImg(runKey)) return runKey;
+      }
+      // idle: echo gets the user's python 4-frame breathing set
+      if (window.__selectedChar === 'echo' && !moving) {
+        const fi = (Math.floor(performance.now() / 400) % 4) + 1;
+        if (okImg(`char-echo-idle-${fi}`)) return `char-echo-idle-${fi}`;
       }
       if (facing === 'up' && okImg(clsBase + '-back')) return clsBase + '-back';
       if (okImg(clsBase)) return clsBase;
@@ -1055,6 +1070,34 @@ function updateAmbient(dt) {
   ambient.smoke = ambient.smoke.filter(s => s.t < 3.2);
 }
 function drawAmbientBack() {
+  // animated campfire flames over the baked ember beds (visible-area scan)
+  const cw = canvas.width / scale, ch = canvas.height / scale;
+  const camL = Math.max(0, player.x - cw / 2 - 40), camT = Math.max(0, player.y - ch / 2 - 40);
+  const camR = Math.min(W, player.x + cw / 2 + 40), camB = Math.min(H, player.y + ch / 2 + 40);
+  const tx0 = Math.floor(camL / TILE), ty0 = Math.floor(camT / TILE);
+  const tx1 = Math.ceil(camR / TILE), ty1 = Math.ceil(camB / TILE);
+  const now = performance.now();
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    if (map[ty * MAP_W + tx] !== T.CAMPFIRE) continue;
+    const fx = tx * TILE + TILE / 2, fy = ty * TILE + TILE / 2;
+    for (let i = 0; i < 2; i++) {
+      const sway = Math.sin(now / 120 + i * 2.4 + tx) * 2.5;
+      const fh = 10 + Math.sin(now / 90 + i * 1.7) * 3;
+      const grd = ctx.createLinearGradient(fx + sway, fy - fh, fx, fy);
+      grd.addColorStop(0, 'rgba(255,220,120,0.95)');
+      grd.addColorStop(.5, 'rgba(255,140,50,0.8)');
+      grd.addColorStop(1, 'rgba(200,60,20,0.15)');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.moveTo(fx - 4 + sway * .3, fy);
+      ctx.quadraticCurveTo(fx - 2 + sway, fy - fh * .7, fx + sway, fy - fh);
+      ctx.quadraticCurveTo(fx + 2 + sway, fy - fh * .7, fx + 4 + sway * .3, fy);
+      ctx.closePath(); ctx.fill();
+    }
+    if (Math.random() < 0.25) {
+      particles.push({ x: fx + (Math.random() - .5) * 8, y: fy - 4, vx: (Math.random() - .5) * 20, vy: -40 - Math.random() * 30, life: .6, color: '#ffb84a' });
+    }
+  }
   // soft clouds overhead (world-space, above buildings, under lighting)
   for (const c of ambient.clouds) {
     if (Math.abs(c.x - player.x) > 1300) continue;
@@ -3143,6 +3186,28 @@ function ensureTerrainBake() {
       }
       g.fillStyle = '#77874a';
       for (const [ox2, oy2] of [[-5, -2], [2, -5], [6, 1]]) { g.beginPath(); g.arc(cx2 + ox2, cy2 + oy2, 2, 0, 7); g.fill(); }
+    } else if (tt === T.CAMPFIRE) {
+      // campfire: stone ring, logs, and a warm ember glow baked into terrain
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.beginPath(); g.ellipse(cx2, Y + TILE - 4, 13, 5, 0, 0, 7); g.fill();
+      // stone ring
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.fillStyle = i % 2 ? '#8d8478' : '#7a7266';
+        g.beginPath(); g.arc(cx2 + Math.cos(a) * 12, cy2 + Math.sin(a) * 8, 2.6, 0, 7); g.fill();
+      }
+      // logs (crossed)
+      g.strokeStyle = '#5a4632'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(cx2 - 6, cy2 + 4); g.lineTo(cx2 + 6, cy2 - 3); g.stroke();
+      g.beginPath(); g.moveTo(cx2 - 6, cy2 - 3); g.lineTo(cx2 + 6, cy2 + 4); g.stroke();
+      // ember bed
+      g.fillStyle = 'rgba(232,120,60,0.5)';
+      g.beginPath(); g.ellipse(cx2, cy2, 7, 4.5, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,180,80,0.65)';
+      g.beginPath(); g.ellipse(cx2, cy2, 4, 2.5, 0, 0, 7); g.fill();
+      // warm ground glow around it
+      g.fillStyle = 'rgba(232,140,50,0.10)';
+      g.beginPath(); g.ellipse(cx2, cy2, 20, 15, 0, 0, 7); g.fill();
     }
     // subtle outline for every solid tile so the boundary is always readable
     g.strokeStyle = 'rgba(30,20,10,0.35)'; g.lineWidth = 1.5;
@@ -3483,7 +3548,10 @@ window.__modStage = 'q1';
       // run lean: tilt the class sprite a few degrees into the move direction
       // + a slight squash-stretch bob so running feels alive even with 1 frame
       if (player.moving) {
-        const lean = player.facing === 'left' ? -0.09 : player.facing === 'right' ? 0.09 : 0;
+        // lean tilt only for classes without real side-run frames — echo has
+        // the user's python 8-frame side cycle, tilting that looks broken
+        const hasRealSide = window.__selectedChar === 'echo' && (player.facing === 'left' || player.facing === 'right');
+        const lean = hasRealSide ? 0 : (player.facing === 'left' ? -0.09 : player.facing === 'right' ? 0.09 : 0);
         const runBob = Math.abs(Math.sin(player.walkT * 10)) * 2;
         ctx.translate(player.x, player.y);
         if (lean) ctx.rotate(lean);
@@ -3559,7 +3627,40 @@ window.__modStage = 'mid-draw';
         ctx.translate(-(player.x), -(player.y - 10));
         ctx.translate(0, crouch);
       }
-      drawSprite(spriteFor('player', player.facing, player.moving && player.kickAnim <= 0, player.walkT), player.x - SPR / 2 + pox, player.y - SPR + 8 + poy - pbob, SPR, showBack);
+      // ECHO SIDE-RUN: echter Bein-Versatz (user's design) — oberer/unterer
+      // Sprite-Hälfte getrennt gezeichnet, Unterkörper stridet gegenläufig.
+      // Kein Kippen, keine Squash — sieht aus wie echtes Seitwärtslaufen.
+      const isEchoSide = window.__selectedChar === 'echo' && (player.facing === 'left' || player.facing === 'right') && player.moving && player.kickAnim <= 0 && player.punchAnim <= 0;
+      if (isEchoSide) {
+        const stridePhase = Math.floor(player.walkT * 8) % 4;   // 0..3
+        const bobY = (stridePhase === 1 || stridePhase === 3) ? -2 : 0;
+        const half = SPR / 2;
+        const img = imgs[spriteFor('player', player.facing, false, 0)];
+        const srcImg = (img && img.tagName !== 'CANVAS' && (!img.complete || !img.naturalWidth)) ? null : (img || null);
+        if (srcImg) {
+          const sw = srcImg.naturalWidth || srcImg.width, sh = srcImg.naturalHeight || srcImg.height;
+          ctx.save();
+          ctx.translate(player.x, player.y + 8 + bobY);
+          if (player.facing === 'left') ctx.scale(-1, 1);
+          // top half: unchanged
+          ctx.drawImage(srcImg, 0, 0, sw, sh / 2, -SPR / 2 + pox, -SPR + 8, SPR, half);
+          // bottom half: shifted down a few px on stride phases = leg lift
+          const legShift = (stridePhase === 1 || stridePhase === 3) ? 3 : 0;
+          ctx.drawImage(srcImg, 0, sh / 2, sw, sh / 2, -SPR / 2 + pox, -half + 8 + legShift, SPR, half);
+          ctx.restore();
+          // stride dust on lift phases
+          if (legShift > 0 && Math.random() < 0.4) {
+            ctx.fillStyle = 'rgba(160,138,95,0.4)';
+            ctx.beginPath(); ctx.arc(player.x + (player.facing === 'right' ? -8 : 8), player.y - 2, 2.5, 0, 7); ctx.fill();
+          }
+          // skip the normal sprite draw below (we've drawn everything)
+          ctx.save(); ctx.restore();
+        } else {
+          drawSprite(spriteFor('player', player.facing, player.moving && player.kickAnim <= 0, player.walkT), player.x - SPR / 2 + pox, player.y - SPR + 8 + poy - pbob, SPR, showBack);
+        }
+      } else {
+        drawSprite(spriteFor('player', player.facing, player.moving && player.kickAnim <= 0, player.walkT), player.x - SPR / 2 + pox, player.y - SPR + 8 + poy - pbob, SPR, showBack);
+      }
       if (player.kickAnim > 0) {
         const kp = 1 - player.kickAnim / .65;
         const fvw = facingVec();
