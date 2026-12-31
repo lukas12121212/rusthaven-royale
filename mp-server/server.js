@@ -180,7 +180,9 @@ function handleMessage(p, m) {
 // ---- matchmaking: multiple PARALLEL lobbies ----
 // Every distinct (size, coop) combination forms its own lobby — several
 // matches can run at once, and late joiners fill whichever lobby fits.
-// A lobby starts when: full, or its oldest waiter passed 25s (min 2).
+// A lobby starts when: its OWN group reaches its OWN size, or after 25s (min 2).
+// (The old logic only honored the FIRST waiter's size — picking "2" behind a
+// "6" queuer meant you waited for HIS lobby. That was the bug.)
 setInterval(() => {
   const now = Date.now();
   // drop stale entries (players gone without a close frame)
@@ -200,8 +202,10 @@ setInterval(() => {
   for (const [key, ids] of lobbies) {
     const [szStr, mode] = key.split(':');
     const size = parseInt(szStr, 10);
-    const first = players.get(ids[0]);
-    const aged = ids.length >= 2 && (now - first.joinT > 25000);
+    // a lobby starts when it reaches its OWN size, or its oldest member
+    // waited 25s and there are at least 2 — no cross-lobby blocking
+    const oldest = Math.min(...ids.map(id => players.get(id)?.joinT || now));
+    const aged = ids.length >= 2 && (now - oldest > 25000);
     if (ids.length >= size || aged) {
       const take = Math.min(ids.length >= size ? size : ids.length, MAX_PLAYERS);
       const rosterIds = ids.slice(0, take);
