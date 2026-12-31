@@ -31,7 +31,7 @@ function tryConnect(cls, name, idx) {
     if (onEvent) onEvent({ t: 'offline' });
     return;
   }
-  try { ws = new WebSocket(MP_SERVERS[idx]); } catch (e) { return tryConnect(cls, name, idx + 1); }
+  try { ws = new WebSocket(MP_SERVERS[idx] + '/ws'); } catch (e) { return tryConnect(cls, name, idx + 1); }
   ws.onopen = () => {
     ws.send(JSON.stringify({ t: 'hello', cls, name }));
     mpReady = true;

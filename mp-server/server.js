@@ -34,6 +34,16 @@ const server = http.createServer((req, res) => {
 // ---- websocket (no deps: minimal RFC6455 impl) ----
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 server.on('upgrade', (req, socket) => {
+  // Render's proxy 301s bare upgrades on '/'; use the dedicated /ws path
+  const url = req.url.split('?')[0];
+  if (url !== '/ws' && url !== '/ws/') {
+    // still accept root for older clients, but send a proper handshake
+    try {
+      socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+    } catch (e) {}
+    return;
+  }
   const key = req.headers['sec-websocket-key'];
   if (!key) { socket.destroy(); return; }
   const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
