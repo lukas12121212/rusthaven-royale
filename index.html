@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top G: Rusthaven Kings</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌆</text></svg>">
+<style>
+  @font-face { font-family: 'Pix'; src: local('Press Start 2P'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: #2b2620; overflow: hidden;
+    font-family: 'Consolas', 'Courier New', monospace; }
+  #wrap { display: flex; height: 100vh; align-items: center; justify-content: center; }
+  canvas { image-rendering: pixelated; display: block; }
+  #ui { position: fixed; top: 14px; left: 14px; color: #fff; font-size: 13px;
+    text-shadow: 1px 1px 0 #000; z-index: 10; pointer-events: none;
+    background: linear-gradient(160deg, rgba(24,18,12,.82), rgba(12,9,6,.72));
+    border: 1px solid #c9862b55; border-radius: 10px; padding: 12px 14px 10px;
+    box-shadow: 0 4px 18px #0008, inset 0 1px 0 #ffffff14; min-width: 236px; }
+  #ui div { margin-bottom: 3px; }
+  .bar { width: 200px; height: 15px; background: #0009; border: 2px solid #000000aa;
+    border-radius: 8px; overflow: hidden; margin-bottom: 6px; position: relative;
+    box-shadow: 0 1px 4px #0007, inset 0 1px 0 #ffffff22; }
+  .bar i { display: block; height: 100%; border-radius: 5px; transition: width .18s ease;
+    box-shadow: inset 0 -3px 0 #0004, inset 0 2px 0 #fff5; }
+  .hp i { background: linear-gradient(90deg,#e06060,#b03a3a); }
+  .lp i { background: linear-gradient(90deg,#ffe28a,#d8a83a); }
+  .dm i { background: linear-gradient(90deg,#b090e0,#7a5aa0); }
+  .bar span { position: absolute; inset: 0; text-align: center; font-size: 10px;
+    line-height: 13px; color: #fff; text-shadow: 1px 1px 0 #000; }
+  .karma-good { color: #8be26a; }
+  .karma-bad { color: #ff6a6a; }
+  #tracker { position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 10; pointer-events: none; color: #fff; font-size: 12px;
+    background: linear-gradient(160deg, rgba(24,18,12,.8), rgba(12,9,6,.7));
+    border: 1px solid #8be26a44; border-radius: 10px; padding: 8px 16px;
+    box-shadow: 0 4px 14px #0007; max-width: 44vw; text-align: center; }
+  #tracker .qt { color: #8be26a; font-weight: bold; }
+  #map { position: fixed; top: 14px; right: 14px; z-index: 10; display: none;
+    border: 2px solid #c9862b66; border-radius: 8px; box-shadow: 0 4px 16px #0008; }
+  #help { position: fixed; bottom: 0; left: 0; right: 0; color: #fffa;
+    font-size: 12px; text-shadow: 1px 1px 0 #000; z-index: 10; text-align: center;
+    background: linear-gradient(transparent, rgba(20,14,8,0.9) 45%);
+    padding: 16px 12px 7px; }
+  #toast { position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
+    color: #fff; background: linear-gradient(160deg, rgba(28,20,12,.94), rgba(14,10,7,.9));
+    border: 1px solid #c9862b; border-radius: 10px; padding: 10px 22px;
+    font-size: 15px; text-shadow: 1px 1px 0 #000; z-index: 20; display: none;
+    max-width: 68vw; text-align: center; pointer-events: none;
+    box-shadow: 0 6px 24px #000a; }
+  #dialog { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+    background: #0d0b08e0; border: 3px solid #c9862b; padding: 14px 22px;
+    max-width: 640px; color: #fff; font-size: 15px; line-height: 1.5; z-index: 30;
+    display: none; box-shadow: 0 0 30px #000; }
+  #dialog .who { color: #c9862b; font-weight: bold; margin-bottom: 6px; }
+  #dialog .key { color: #8be26a; }
+  #inv { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: linear-gradient(160deg, rgba(24,18,12,.96), rgba(12,9,6,.92));
+    border: 3px solid #c9862b; border-radius: 12px; padding: 18px 24px 14px;
+    color: #fff; font-size: 14px; z-index: 40; display: none;
+    box-shadow: 0 0 40px #000c, inset 0 1px 0 #ffffff18; min-width: 380px; }
+  #inv h2 { color: #c9862b; font-size: 18px; letter-spacing: 2px; margin-bottom: 10px; text-align: center; }
+  #inv .slotrow { display: flex; gap: 14px; justify-content: center; margin-bottom: 12px; }
+  #inv .slot { width: 120px; background: rgba(0,0,0,.45); border: 2px solid #c9862b44;
+    border-radius: 10px; padding: 10px 8px; text-align: center; }
+  #inv .slot .lbl { color: #9a8a6a; font-size: 11px; letter-spacing: 1px; margin-bottom: 6px; }
+  #inv .slot .gearname { color: #ffe28a; font-weight: bold; font-size: 13px; min-height: 32px; }
+  #inv .slot .stat { color: #8be26a; font-size: 12px; margin-top: 3px; }
+  #inv .slot.empty .gearname { color: #6a6055; font-style: italic; font-weight: normal; }
+  #inv .listtitle { color: #9ad0e8; font-size: 12px; letter-spacing: 1px; margin: 4px 0 6px; }
+  #inv ul { list-style: none; max-height: 180px; overflow-y: auto; margin-bottom: 8px; }
+  #inv li { padding: 3px 8px; border-radius: 6px; font-size: 13px; display: flex; justify-content: space-between; gap: 16px; }
+  #inv li:hover { background: rgba(201,134,43,.15); }
+  #inv li .nm { color: #ffe28a; }
+  #inv li .st { color: #8be26a; white-space: nowrap; }
+  #inv li.equipped .nm { color: #8be26a; }
+  #inv li.equipped .st { color: #c9862b; }
+  #inv .totals { color: #fff; text-align: center; font-size: 13px; border-top: 1px solid #c9862b44; padding-top: 8px; margin-top: 4px; }
+  #inv .hint { color: #9a8a6a; font-size: 11px; text-align: center; margin-top: 6px; }
+  #inv .hint .key { color: #8be26a; }
+  #inv ::-webkit-scrollbar { width: 8px; } 
+  #inv ::-webkit-scrollbar-thumb { background: #c9862b66; border-radius: 4px; }
+  #intro { position: fixed; inset: 0; background: #14100c; color: #e8d9b8;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 50; text-align: center; padding: 20px; }
+  #intro h1 { color: #c9862b; font-size: 34px; margin-bottom: 16px; letter-spacing: 3px; }
+  #intro p { max-width: 560px; font-size: 15px; line-height: 1.6; margin-bottom: 8px; }
+  #intro .start { margin-top: 22px; color: #8be26a; font-size: 17px; animation: blink 1.2s steps(2) infinite; }
+  .mode-row { display: flex; gap: 12px; justify-content: center; margin-top: 18px; }
+  .modebtn { font-family: inherit; font-size: 13px; color: #cfc4b0; background: linear-gradient(160deg,#241c12,#171008);
+    border: 2px solid #6a5535; border-radius: 10px; padding: 10px 16px; cursor: pointer; transition: all .15s; }
+  .modebtn:hover { border-color: #c9862b; color: #fff; transform: translateY(-2px); }
+  .modebtn.sel { border-color: #8be26a; color: #8be26a; box-shadow: 0 0 14px #8be26a33; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  #musicbox { position: fixed; bottom: 12px; left: 12px; z-index: 20; display: flex; gap: 8px; }
+  #musicbox button { font-family: inherit; font-size: 11px; color: #cfc4b0;
+    background: rgba(20,14,8,.85); border: 1px solid #6a5535; border-radius: 8px;
+    padding: 7px 10px; cursor: pointer; }
+  #musicbox button:hover { border-color: #c9862b; color: #fff; }
+  #musicFrame { position: fixed; width: 300px; height: 166px; bottom: 52px; left: 12px;
+    z-index: 19; display: none; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 24px #000a; }
+  #musicFrame.show { display: block; }
+  #map { position: fixed; top: 12px; right: 12px; z-index: 10; display: none; }
+</style>
+</head>
+<body>
+<div id="intro">
+  <h1>Top G: RUSTHAVEN KINGS</h1>
+  <p>You are <b style="color:#c9862b">Top G</b> — dropped into <b>Rusthaven</b> with 11 rivals and two fists.<br>
+     Loot for <b style="color:#ffe28a">5:00</b> while the peace holds. Grab gear, guns and ammo.<br>
+     Then the <b style="color:#e87a5a">zone closes in</b> — last one standing takes the town.</p>
+  <p>Some people here will hand you artifacts that change what you are.<br>
+     <span class="karma-good">Help them → Good points → Light skills.</span><br>
+     <span class="karma-bad">Rob and hurt → Reckless points → Dark Matter skills.</span></p>
+  <div class="mode-row">
+    <button id="mode-royale" class="modebtn sel" style="cursor:default">🪂 RUSTHAVEN ROYALE — 12 drop in · 5:00 to loot · 1 walks out</button>
+  </div>
+  <p class="start">— press ENTER —</p>
+  <div id="musicbox">
+    <button id="musicBtn">🎵 MUSIC: off</button>
+    <button id="musicSkip">⏭ next (Shift+N)</button>
+  </div>
+  <script src="https://w.soundcloud.com/player/api.js"></script>
+  <script>
+    // menu music starts on the first key/click (browser autoplay rule):
+    // that same first ENTER that starts the game triggers it, or click the button
+    document.getElementById('musicBtn').onclick = () => {
+      window.__musicStartMenu();
+    };
+    document.getElementById('musicSkip').onclick = () => window.__musicNext();
+  </script>
+</div>
+<div id="ui"></div>
+<div id="tracker"></div>
+<div id="help">WASD/arrows move &nbsp;·&nbsp; SPACE punch &nbsp;·&nbsp; R roundhouse &nbsp;·&nbsp; J rush &nbsp;·&nbsp; F special &nbsp;·&nbsp; H grapple hook &nbsp;·&nbsp; E talk/enter &nbsp;·&nbsp; K skills &nbsp;·&nbsp; Q quests &nbsp;·&nbsp; M map</div>
+<div id="toast"></div>
+<div id="dialog"><div class="who"></div><div class="text"></div></div>
+<div id="inv"><h2>⚔ Top G — LOADOUT ⚔</h2>
+  <div class="slotrow">
+    <div class="slot" id="inv_attack"><div class="lbl">ATTACK HAND</div><div class="gearname">—</div><div class="stat"></div></div>
+    <div class="slot" id="inv_armor"><div class="lbl">ARMOR BODY</div><div class="gearname">—</div><div class="stat"></div></div>
+  </div>
+  <div class="listtitle">BACKPACK — click to equip / unequip</div>
+  <ul id="invlist"></ul>
+  <div class="totals" id="invtotals"></div>
+  <div class="hint"><span class="key">[TAB]</span> or <span class="key">[I]</span> close</div>
+</div>
+<div id="wrap"><canvas id="game"></canvas></div>
+<canvas id="map" width="220" height="220"></canvas>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
