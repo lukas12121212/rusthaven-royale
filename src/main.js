@@ -6,6 +6,7 @@ import { INTERIORS } from './interiors.js';
 import { FX, fxBurst, fxRing, fxFlash, fxStreak, fxLight, fxUpdate, fxDrawWorld, initFx } from './fx.js';
 import { BR, brStart, brUpdate, brSpawnFighters, brCreditKill, brPlayerKilledBy, brHudLines } from './br.js';
 import { startMenuMusic, startGameMusic, backToMenu, toggleMusic, nextTrack, volumeUp, volumeDown } from './music.js';
+import { buildClassFrames } from './avatars.js';
 
 // browser autoplay: music may only start inside a user gesture — hook every
 // first key/click on the intro screen. ENTER does double duty (start game + music)
@@ -94,7 +95,10 @@ function keyOutBackground(img) {
 }
 const IMG_NAMES = ['player', 'player-front', 'player-back', 'ally', 'ally-front', 'enemy', 'enemy-front',
   // class sprites: chosen on the start screen — echo (time), magnet (hook), dash (sprint)
-  'char-echo', 'char-magnet', 'char-dash',
+  'char-echo', 'char-echo-back', 'char-magnet', 'char-dash',
+  // per-class run frames are NOT files — they're tinted canvas copies of the
+  // player run cycle, generated below in tintRunFrames(). Never listed here:
+  // these names would 404 as image requests.
   'player-walk-front-1', 'player-walk-front-2', 'player-walk-side-1', 'player-walk-side-2', 'player-walk-back-1', 'player-walk-back-2',
   'player-idle-1', 'player-idle-2', 'player-idle-3',
   'player-idle-new-1', 'player-idle-new-2', 'player-idle-new-3',
@@ -134,18 +138,90 @@ for (const n of Object.keys(imgs)) {
   imgs[n].addEventListener('load', () => { try { imgs[n] = keyOutBackground(imgs[n]); } catch (e) { /* keep original */ } });
 }
 
+// ---- class run frames derived FROM the AI portraits ----
+// no recoloring, no alien body: we slice the class's own portrait into
+// direction variants so every frame is unmistakably the same character
+const CLASS_DIRS = {
+  echo: { base: 'char-echo', back: 'char-echo-back' },
+  magnet: { base: 'char-magnet' },
+  dash: { base: 'char-dash' },
+};
+function buildClassDirectionFrames() {
+  for (const [cls, d] of Object.entries(CLASS_DIRS)) {
+    const base = imgs[d.base];
+    if (!base || !base.complete || !base.naturalWidth) { setTimeout(buildClassDirectionFrames, 400); return; }
+    const src = keyOutBackground(base);
+    const W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
+    const mk = (transform) => {
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+      transform(g);
+      return c;
+    };
+    // run frames per direction: same body, animated by bob/stride drawn in-game.
+    // front = portrait as-is; back = dedicated back sprite if it exists,
+    // else a darkened+mirrored front (reads as 'from behind' without a new body)
+    const backImg = (d.back && imgs[d.back] && imgs[d.back].complete) ? keyOutBackground(imgs[d.back]) : null;
+    for (let f = 1; f <= 4; f++) {
+      const stride = f % 2 === 1 ? 0.04 : -0.04;   // subtle per-frame squash
+      imgs[`char-${cls}-run-front-${f}`] = mk(g => {
+        g.translate(W / 2, H); g.scale(1 + stride, 1 - stride); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
+      });
+      imgs[`char-${cls}-run-back-${f}`] = mk(g => {
+        if (backImg) {
+          // back sprites come in their own aspect ratio (e.g. 428x1022 vs the
+          // front 294x702) — scale them to the FRONT frame's box so the game
+          // draws a complete character, not a half-cropped back
+          const bw = backImg.naturalWidth || backImg.width, bh = backImg.naturalHeight || backImg.height;
+          const s = Math.min(W / bw, H / bh);
+          g.drawImage(backImg, (W - bw * s) / 2, (H - bh * s), bw * s, bh * s);
+        } else { g.translate(W, 0); g.scale(-1, 1); g.filter = 'brightness(0.75) contrast(1.1)'; g.drawImage(src, 0, 0); }
+      });
+      imgs[`char-${cls}-run-side-${f}`] = mk(g => {
+        // side = portrait squashed to 72% width — silhouette reads as profile
+        g.translate(W / 2, 0); g.scale(0.72, 1); g.translate(-W / 2, 0); g.drawImage(src, 0, 0);
+      });
+    }
+    // punch frames: the portrait lunging (lean + slight scale)
+    imgs[`char-${cls}-punch-1`] = mk(g => {
+      g.translate(W / 2, H); g.rotate(-0.12); g.scale(1.06, 0.98); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
+    });
+    imgs[`char-${cls}-punch-2`] = mk(g => {
+      g.translate(W / 2, H); g.rotate(0.1); g.scale(0.96, 1.03); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
+    });
+  }
+}
+let dirTries = 0;
+function dirRetry() {
+  buildClassDirectionFrames();
+  const need = !imgs['char-dash-run-front-4'] || !imgs['char-magnet-run-side-4'] || !imgs['char-echo-run-back-4'];
+  if (need && dirTries++ < 120) setTimeout(dirRetry, 120);  // faster retries, more of them
+}
+dirRetry();
+
 // pick a sprite key: idle directional, or a 2-frame walk cycle when moving
 // walkT accumulates while moving; frame = 0/1 alternating
 function spriteFor(base, facing, moving, walkT) {
   // redesigned 3-frame cycles take priority when available
   if (base === 'player') {
-    // class sprite: the chosen fighter's unique look (echo/magnet/dash)
-    const cls = ['echo', 'magnet', 'dash'].includes(window.__selectedChar) ? 'char-' + window.__selectedChar : null;
-    if (cls && okImg(cls) && player.kickAnim <= 0 && player.punchAnim <= 0) return cls;
-    // punch: dedicated 2-frame attack pose while punchAnim is active
-    if (player && player.punchAnim > 0) {
-      const pk = 'player-punch-' + (player.punchAnim > .11 ? 1 : 2);
-      if (okImg(pk)) return pk;
+    // CLASS SPRITES take priority over everything: run cycles + punch frames
+    // are class-colored versions of the original animation set, so the
+    // character turns in every direction AND stays their own look when
+    // attacking — no more generic-avatar flash mid-swing.
+    const clsBase = ['echo', 'magnet', 'dash'].includes(window.__selectedChar) ? 'char-' + window.__selectedChar : null;
+    if (clsBase) {
+      if (player && player.punchAnim > 0) {
+        const clsPunch = `${clsBase}-punch-${player.punchAnim > .11 ? 1 : 2}`;
+        if (okImg(clsPunch)) return clsPunch;
+      }
+      if (moving) {
+        const f4 = (Math.floor(walkT * 10) % 4) + 1;
+        const runKey = `${clsBase}-run-${facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side'}-${f4}`;
+        if (okImg(runKey)) return runKey;
+      }
+      if (facing === 'up' && okImg(clsBase + '-back')) return clsBase + '-back';
+      if (okImg(clsBase)) return clsBase;
     }
     const f3 = (Math.floor((moving ? walkT : performance.now() / 1000) * 6) % 3) + 1; // 6 fps
     if (moving) {
@@ -321,7 +397,14 @@ function brDrawFighters() {
     // shadow + body + nameplate + hp bar
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.beginPath(); ctx.ellipse(f.x, f.y + 4, 11, 5, 0, 0, 7); ctx.fill();
-    drawSpriteScaled(f.cls === 'magnet' ? 'char-magnet' : f.cls === 'dash' ? 'char-dash' : f.cls === 'echo' ? 'char-echo' : 'enemy', f.x - 28, f.y - 28, 56);
+    // bots run with their class's tinted frames, facing the player-ish
+    if (f.cls) {
+      const dir = 'front';
+      const f4 = (Math.floor(performance.now() / 100) % 4) + 1;
+      const runKey = `char-${f.cls}-run-${dir}-${f4}`;
+      if (okImg(runKey)) drawSpriteScaled(runKey, f.x - 28, f.y - 28, 56);
+      else drawSpriteScaled('char-' + f.cls, f.x - 28, f.y - 28, 56);
+    } else drawSpriteScaled('enemy', f.x - 28, f.y - 28, 56);
     if (f.hitFlash > 0) {
       ctx.globalAlpha = Math.min(1, f.hitFlash * 6);
       ctx.fillStyle = '#fff';
@@ -2929,6 +3012,54 @@ function ensureTerrainBake() {
         g.fillRect(px - 0.5, py - 0.5, 1, 1); // petal sparkle
       }
     }
+    // grass tufts: little blade clusters on plain grass — depth without noise
+    if (t === T.GRASS || t === T.GRASS_TUFT) {
+      g.strokeStyle = 'rgba(58,74,26,0.35)'; g.lineWidth = 1;
+      for (let i = 0; i < 3; i++) {
+        const gx = X + 5 + ((hsh >> (i * 6)) % 18), gy = Y + 6 + ((hsh >> (i * 9 + 4)) % 18);
+        g.beginPath();
+        g.moveTo(gx, gy + 3); g.lineTo(gx + 1, gy); g.moveTo(gx + 2.5, gy + 3); g.lineTo(gx + 2, gy + 1);
+        g.stroke();
+      }
+    }
+    // wheat: golden stalks with ears
+    if (t === T.WHEAT) {
+      for (let i = 0; i < 4; i++) {
+        const wx = X + 4 + i * 7, wy = Y + 6 + ((hsh >> i) % 8);
+        g.strokeStyle = '#c8a850'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(wx, Y + TILE - 3); g.lineTo(wx + 1, wy); g.stroke();
+        g.fillStyle = '#e8c860';
+        g.beginPath(); g.ellipse(wx + 1.5, wy, 2.2, 3, 0, 0, 7); g.fill();
+      }
+    }
+    // road wear: oil stains for a lived-in street
+    if (t === T.ROAD || t === T.ROADLINE) {
+      if ((hsh % 13) === 0) {
+        g.fillStyle = 'rgba(30,25,20,0.16)';
+        g.beginPath(); g.ellipse(X + 8 + (hsh % 12), Y + 8 + ((hsh >> 4) % 12), 6 + (hsh % 5), 4 + (hsh % 3), 0, 0, 7); g.fill();
+      }
+    }
+    // sidewalk slabs: subtle seams
+    if (t === T.SIDEWALK) {
+      g.strokeStyle = 'rgba(60,52,42,0.25)'; g.lineWidth = 1;
+      g.strokeRect(X + 0.5, Y + 0.5, TILE - 1, TILE - 1);
+    }
+    // dirt/path: scattered pebbles
+    if (t === T.DIRT || t === T.PATH) {
+      for (let i = 0; i < 2; i++) {
+        const dx2 = X + 5 + ((hsh >> (i * 5)) % 18), dy2 = Y + 5 + ((hsh >> (i * 8 + 2)) % 18);
+        g.fillStyle = i ? 'rgba(120,100,70,0.5)' : 'rgba(90,74,52,0.55)';
+        g.beginPath(); g.arc(dx2, dy2, 1.6 + (hsh % 2), 0, 7); g.fill();
+      }
+    }
+    // water: layered wave lines
+    if (t === T.WATER) {
+      g.strokeStyle = 'rgba(190,220,235,0.22)'; g.lineWidth = 1.2;
+      for (let i = 0; i < 2; i++) {
+        const wy2 = Y + 8 + i * 12 + (hsh % 5);
+        g.beginPath(); g.moveTo(X + 3, wy2); g.bezierCurveTo(X + 10, wy2 - 3, X + 20, wy2 + 3, X + TILE - 3, wy2); g.stroke();
+      }
+    }
     if (t === 2 || t === 4 || t === 13) {
       g.fillStyle = 'rgba(0,0,0,0.045)';
       g.beginPath(); g.moveTo(X, Y + TILE); g.lineTo(X + TILE, Y); g.lineTo(X + TILE, Y + TILE); g.fill();
@@ -3109,6 +3240,34 @@ function draw() {
     // ---- SIGN BOARD: dark plaque with the label, warm text ----
     const sw = Math.min(bw - 30, 200);
     const sx2 = bx + bw / 2 - sw / 2, sy2 = by + ROOF_H + 2;
+    // ---- CHIMNEY: brick stack on the roof with smoke stain ----
+    const chx = bx + bw * 0.72, chy = by - EAVE + 4;
+    ctx.fillStyle = '#9c5f43';
+    ctx.fillRect(chx, chy, 12, 22);
+    ctx.fillStyle = '#7d4a34';
+    ctx.fillRect(chx, chy, 12, 4);              // brick cap
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1;
+    ctx.strokeRect(chx + 0.5, chy + 0.5, 11, 21);
+    ctx.fillStyle = 'rgba(30,25,20,0.35)';      // soot stain above
+    ctx.beginPath(); ctx.ellipse(chx + 6, chy - 6, 5, 4, 0, 0, 7); ctx.fill();
+    // ---- SHOP AWNING over the door for commerce buildings ----
+    const isShop = /BAKERY|DINER|STORE|PAWN|MOTEL|DEPOT|GARAGE|STALL/.test(b.label);
+    if (isShop) {
+      const dx0 = b.door[0] * TILE;
+      const aw = Math.min(70, bw - 40);
+      const ax = Math.max(bx + 6, Math.min(dx0 + TILE / 2 - aw / 2, bx + bw - aw - 6));
+      const ay = by + ROOF_H + 24;
+      // striped canopy
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 ? '#c9564a' : '#e8dcc8';
+        ctx.fillRect(ax + i * (aw / 6), ay, aw / 6 + .5, 12);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(ax, ay + 12, aw, 3);
+      // awning shadow on the wall
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(ax, ay + 15, aw, 6);
+    }
     ctx.fillStyle = 'rgba(30,22,14,0.88)';
     ctx.fillRect(sx2, sy2, sw, 20);
     ctx.strokeStyle = '#5a4630'; ctx.lineWidth = 2;
@@ -3316,8 +3475,21 @@ window.__modStage = 'q1';
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.beginPath(); ctx.ellipse(player.x, player.y + 4, 14, 6, 0, 0, 7); ctx.fill();
       const flip = player.facing === 'left';
+      // facing 'up' shows the character's back: flip the class sprite vertically
+      // symmetric look is wrong — instead rotate 180° so the face points away
+      const showBack = player.facing === 'up';
       ctx.save();
       if (flip) { ctx.translate(player.x, 0); ctx.scale(-1, 1); ctx.translate(-player.x, 0); }
+      // run lean: tilt the class sprite a few degrees into the move direction
+      // + a slight squash-stretch bob so running feels alive even with 1 frame
+      if (player.moving) {
+        const lean = player.facing === 'left' ? -0.09 : player.facing === 'right' ? 0.09 : 0;
+        const runBob = Math.abs(Math.sin(player.walkT * 10)) * 2;
+        ctx.translate(player.x, player.y);
+        if (lean) ctx.rotate(lean);
+        ctx.translate(0, -runBob);
+        ctx.translate(-player.x, -player.y);
+      }
       let pox = 0, poy = 0;
       if (player.punchAnim > 0) {
         const prog = 1 - player.punchAnim / .22;
@@ -3387,7 +3559,7 @@ window.__modStage = 'mid-draw';
         ctx.translate(-(player.x), -(player.y - 10));
         ctx.translate(0, crouch);
       }
-      drawSprite(spriteFor('player', player.facing, player.moving && player.kickAnim <= 0, player.walkT), player.x - SPR / 2 + pox, player.y - SPR + 8 + poy - pbob, SPR);
+      drawSprite(spriteFor('player', player.facing, player.moving && player.kickAnim <= 0, player.walkT), player.x - SPR / 2 + pox, player.y - SPR + 8 + poy - pbob, SPR, showBack);
       if (player.kickAnim > 0) {
         const kp = 1 - player.kickAnim / .65;
         const fvw = facingVec();
@@ -3708,7 +3880,9 @@ window.__modStage = 'mid-draw';
   drawMinimap();
 }
 
-function drawSprite(name, x, y, size) {
+function drawSprite(name, x, y, size, showBack) {
+  // no vertical flip for missing back sprites — upside-down characters look
+  // worse than a still-facing-front character; back sprites come per class
   drawSpriteScaled(name, x, y, size);
 }
 

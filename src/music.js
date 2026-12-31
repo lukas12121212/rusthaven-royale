@@ -250,3 +250,34 @@ function updateBtn() {
   const v = mode === 'game' ? gameVolume : volume;
   if (btn) btn.textContent = on ? `🎵 MUSIC: on (${v}%)` : '🎵 MUSIC: off';
 }
+
+// stop the music when the page is hidden or closed — the SoundCloud iframes
+// keep playing in the background otherwise. HARDEST approach: on pagehide/
+// beforeunload we REMOVE the iframes from the DOM entirely — a removed iframe
+// cannot play, period. On tab-switch (visibilitychange) we just pause, and
+// resume when you come back.
+let wasOnBeforeHide = false;
+function killPlayers() {
+  const w = mode === 'game' ? gameW : menuW;
+  if (w) { try { w.pause(); } catch (e) { } }
+  // nuke both iframes — belt and suspenders
+  for (const f of [menuIframe, gameIframe]) {
+    if (f && f.parentNode) f.parentNode.removeChild(f);
+  }
+  menuIframe = null; gameIframe = null; menuW = null; gameW = null;
+  on = false;
+  mode = 'off';
+  updateBtn();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    wasOnBeforeHide = on;
+    const w = mode === 'game' ? gameW : menuW;
+    if (w) { try { w.pause(); } catch (e) { } }
+  } else if (wasOnBeforeHide && on) {
+    const w = mode === 'game' ? gameW : menuW;
+    if (w) { try { w.play(); } catch (e) { } }
+  }
+});
+addEventListener('pagehide', killPlayers);
+addEventListener('beforeunload', killPlayers);
