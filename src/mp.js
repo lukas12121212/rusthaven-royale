@@ -21,10 +21,12 @@ export function mpActive() { return mpReady; }
 export function getRemotes() { return [...remotes.values()]; }
 export function myMpId() { return myId; }
 
-export function connectMp(cls, name, cb) {
+export function connectMp(cls, name, cb, size = 6) {
   onEvent = cb;
+  wantSize = size;
   tryConnect(cls, name, 0);
 }
+let wantSize = 6;
 
 function tryConnect(cls, name, idx) {
   if (idx >= MP_SERVERS.length) {
@@ -33,7 +35,7 @@ function tryConnect(cls, name, idx) {
   }
   try { ws = new WebSocket(MP_SERVERS[idx] + '/ws'); } catch (e) { return tryConnect(cls, name, idx + 1); }
   ws.onopen = () => {
-    ws.send(JSON.stringify({ t: 'hello', cls, name }));
+    ws.send(JSON.stringify({ t: 'hello', cls, name, size: wantSize }));
     mpReady = true;
   };
   ws.onmessage = ev => {

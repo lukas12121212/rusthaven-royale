@@ -128,9 +128,12 @@ function handleMessage(p, m) {
     case 'hello':
       p.name = (m.name || 'Player').slice(0, 12);
       p.cls = ['echo', 'magnet', 'dash'].includes(m.cls) ? m.cls : 'echo';
-      // join the matchmaking queue
+      p.wantSize = Math.max(2, Math.min(MAX_PLAYERS, +m.size || 6));
+      // join the matchmaking queue — matches group players by wanted size,
+      // a lobby fills with anyone willing (their lobby size may be adjusted up)
+      p.joinT = Date.now();
       queue.push(p.id);
-      send(p.ws, { t: 'queued', pos: queue.indexOf(p.id) + 1, need: Math.max(0, 2 - queue.length) });
+      send(p.ws, { t: 'queued', pos: queue.filter(q => players.get(q)?.wantSize <= p.wantSize).length, size: p.wantSize, need: 1 });
       break;
     case 'state':
       // authoritative-ish client state (like many indie games): trust x/y/hp

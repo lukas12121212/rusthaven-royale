@@ -351,9 +351,10 @@ const mpQEl = () => document.getElementById('mpQueue');
 window.__mpQueue = () => {
   mpMode = true;
   mpQEl().style.display = 'block';
-  mpQText().textContent = 'Connecting to the arena…';
+  const size = parseInt(document.getElementById('mpSize')?.value || '6', 10);
+  mpQText().textContent = `Connecting… (lobby of ${size})`;
   document.getElementById('mpStatus').textContent = '';
-  connectMp(charSel, 'Top G', mpEvent);
+  connectMp(charSel, 'Top G', mpEvent, size);
   startMenuMusic(); // keep the menu track while queueing
 };
 
@@ -391,7 +392,7 @@ window.__startSolo = () => {
 function mpEvent(m) {
   if (m.t === 'queued') {
     mpWaiting = true;
-    mpQText().textContent = `In queue — position ${m.pos}. Waiting for ${m.need} more fighter${m.need === 1 ? '' : 's'}…`;
+    mpQText().textContent = `In queue (${m.size} lobby) — position ${m.pos}. Waiting for ${m.need} more fighter${m.need === 1 ? '' : 's'}…`;
   } else if (m.t === 'start') {
     mpWaiting = false;
     mpQEl().style.display = 'none';
