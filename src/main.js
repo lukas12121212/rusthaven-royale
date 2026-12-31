@@ -99,6 +99,8 @@ function keyOutBackground(img) {
 const IMG_NAMES = ['player', 'player-front', 'player-back', 'ally', 'ally-front', 'enemy', 'enemy-front',
   // class sprites: chosen on the start screen — echo (time), magnet (hook), dash (sprint)
   'char-echo', 'char-echo-back', 'char-magnet', 'char-dash',
+  'char-echo-side', 'char-magnet-side', 'char-dash-side',
+  'char-magnet-back', 'char-dash-back',
   // PYTHON-GENERATED echo side-run frames (sprites-echo/run_right_00..07.png):
   // copied into assets/ as char-echo-srun-1..8 — a real side run cycle for echo
   'char-echo-srun-1', 'char-echo-srun-2', 'char-echo-srun-3', 'char-echo-srun-4',
@@ -149,9 +151,9 @@ for (const n of Object.keys(imgs)) {
 // no recoloring, no alien body: we slice the class's own portrait into
 // direction variants so every frame is unmistakably the same character
 const CLASS_DIRS = {
-  echo: { base: 'char-echo', back: 'char-echo-back' },
-  magnet: { base: 'char-magnet' },
-  dash: { base: 'char-dash' },
+  echo: { base: 'char-echo', back: 'char-echo-back', side: 'char-echo-side' },
+  magnet: { base: 'char-magnet', back: 'char-magnet-back', side: 'char-magnet-side' },
+  dash: { base: 'char-dash', back: 'char-dash-back', side: 'char-dash-side' },
 };
 function buildClassDirectionFrames() {
   for (const [cls, d] of Object.entries(CLASS_DIRS)) {
@@ -166,36 +168,47 @@ function buildClassDirectionFrames() {
       transform(g);
       return c;
     };
-    // run frames per direction: same body, animated by bob/stride drawn in-game.
-    // front = portrait as-is; back = dedicated back sprite if it exists,
-    // else a darkened+mirrored front (reads as 'from behind' without a new body)
+    // run frames per direction: real directional sprites when available
+    // (side profile, back view) with per-frame stride, else derived variants
+    const sideImg = (d.side && imgs[d.side] && imgs[d.side].complete) ? keyOutBackground(imgs[d.side]) : null;
     const backImg = (d.back && imgs[d.back] && imgs[d.back].complete) ? keyOutBackground(imgs[d.back]) : null;
     for (let f = 1; f <= 4; f++) {
       const stride = f % 2 === 1 ? 0.04 : -0.04;   // subtle per-frame squash
+      const strideShift = (f === 1 || f === 3) ? 2 : -1;  // leg offset per frame
       imgs[`char-${cls}-run-front-${f}`] = mk(g => {
         g.translate(W / 2, H); g.scale(1 + stride, 1 - stride); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
       });
       imgs[`char-${cls}-run-back-${f}`] = mk(g => {
         if (backImg) {
-          // back sprites come in their own aspect ratio (e.g. 428x1022 vs the
-          // front 294x702) — scale them to the FRONT frame's box so the game
-          // draws a complete character, not a half-cropped back
+          // real back sprite, scaled into the front box + stride bob
           const bw = backImg.naturalWidth || backImg.width, bh = backImg.naturalHeight || backImg.height;
           const s = Math.min(W / bw, H / bh);
-          g.drawImage(backImg, (W - bw * s) / 2, (H - bh * s), bw * s, bh * s);
+          g.drawImage(backImg, (W - bw * s) / 2, (H - bh * s) + strideShift, bw * s, bh * s);
         } else { g.translate(W, 0); g.scale(-1, 1); g.filter = 'brightness(0.75) contrast(1.1)'; g.drawImage(src, 0, 0); }
       });
       imgs[`char-${cls}-run-side-${f}`] = mk(g => {
-        // side = portrait squashed to 72% width — silhouette reads as profile
-        g.translate(W / 2, 0); g.scale(0.72, 1); g.translate(-W / 2, 0); g.drawImage(src, 0, 0);
+        if (sideImg) {
+          // REAL side profile from its own sprite + per-frame stride offset
+          const sw = sideImg.naturalWidth || sideImg.width, sh = sideImg.naturalHeight || sideImg.height;
+          const s = Math.min(W / sw, H / sh);
+          g.drawImage(sideImg, (W - sw * s) / 2, (H - sh * s) + (f % 2 ? strideShift : -strideShift * .5), sw * s, sh * s);
+        } else {
+          // fallback: front squashed to 72% — reads as profile-ish
+          g.translate(W / 2, 0); g.scale(0.72, 1); g.translate(-W / 2, 0); g.drawImage(src, 0, 0);
+        }
       });
     }
-    // punch frames: the portrait lunging (lean + slight scale)
+    // punch frames: the class's own side portrait lunging (real profile punch)
+    const punchSrc = sideImg || src;
+    const pW = sideImg ? (sideImg.naturalWidth || sideImg.width) : W;
+    const pH = sideImg ? (sideImg.naturalHeight || sideImg.height) : H;
     imgs[`char-${cls}-punch-1`] = mk(g => {
-      g.translate(W / 2, H); g.rotate(-0.12); g.scale(1.06, 0.98); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
+      g.translate(W / 2, H); g.rotate(-0.12); g.scale(1.06, 0.98); g.translate(-W / 2, -H);
+      g.drawImage(punchSrc, (W - pW) / 2, H - pH, pW, pH);
     });
     imgs[`char-${cls}-punch-2`] = mk(g => {
-      g.translate(W / 2, H); g.rotate(0.1); g.scale(0.96, 1.03); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
+      g.translate(W / 2, H); g.rotate(0.1); g.scale(0.96, 1.03); g.translate(-W / 2, -H);
+      g.drawImage(punchSrc, (W - pW) / 2, H - pH, pW, pH);
     });
   }
 }
