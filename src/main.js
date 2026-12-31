@@ -1207,9 +1207,28 @@ let trauma = 0;
 // ================= KILL GROWTH =================
 // XP from NPC kills (NOT the BR bots — those are the actual match). Each level:
 // +3 punch damage, +10 max HP (healed by the same amount), +0.5/s regen.
+// DARK/BOOST: every dark point earned also grants a small permanent boost —
+// killing NPCs makes you visibly stronger, quest points stay the big payout.
+// every dark point permanently boosts the fighter: +0.4 punch dmg, +2 maxHP
+// (and heals the new HP immediately — the boost is felt, not stored)
+function applyDarkBoost(pts) {
+  if (pts <= 0) return;
+  player.punchDmg += pts * 0.4;
+  const hpUp = Math.round(pts * 2);
+  player.maxHp += hpUp; player.hp = Math.min(player.maxHp, player.hp + hpUp);
+  player.regenRate += pts * 0.05;
+  // a small dark shimmer so the player SEES the boost land
+  if (pts >= 1) {
+    fxBurst(player.x, player.y - 24, { n: 6, color: '#b090e0', speed: 70, size: 2.2, glow: 2, life: .35 });
+  }
+}
+
 function gainKillXP(kind) {
   const xp = kind === 'boss' ? 3 : kind === 'armed' ? 2 : 1;
   player.xp += xp;
+  // the avatar boost: 0.5 punch dmg + 1.5 maxHP per dark point this kill granted
+  const dmGain = kind === 'boss' ? 2 : kind === 'armed' ? 1 : 0.5;
+  applyDarkBoost(dmGain);
   while (player.xp >= player.xpNext) {
     player.xp -= player.xpNext;
     player.level++;
@@ -1383,6 +1402,7 @@ function updateUI() {
     `<div class="bar dm"><i style="width:${dmPct}%"></i><span>◈ Dark Matter ${Math.floor(player.darkPts)}</span></div>` +
     `<div>💰 ${player.coins} coin</div>` +
     (BR.active ? `<div style="color:#8be26a; font-weight:bold">⭐ LVL ${player.level} · XP ${player.xp}/${player.xpNext} — kills make you stronger</div>` : '') +
+    (player.darkPts > 0 ? `<div style="color:#b090e0; font-size:12px">◈ DM ${Math.floor(player.darkPts)} · +${(player.darkPts * 0.4).toFixed(1)} ATK · +${Math.round(player.darkPts * 2)} HP</div>` : '') +
     combo +
     (heldGun ? `<div style="color:#ffe28a; font-weight:bold">🔫 ${heldGun.gun.name} · ${heldGun.ammo} rds</div>` : '') +
     (BR.active ? '' : `<div style="color:#c9862b; font-size:12px">Searching for: Top T</div>`) +
