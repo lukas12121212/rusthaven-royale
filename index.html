@@ -194,29 +194,6 @@
     </div>
   </div>
   <script src="https://w.soundcloud.com/player/api.js"></script>
-  <script>
-    // menu music starts on the first key/click (browser autoplay rule):
-    // that same first ENTER that starts the game triggers it, or click the button
-    document.getElementById('musicBtn').onclick = () => {
-      window.__musicBtnClick();
-    };
-    document.getElementById('musicSkip').onclick = () => window.__musicNext();
-    document.getElementById('musicVolUp').onclick = () => window.__musicVolUp();
-    document.getElementById('musicVolDown').onclick = () => window.__musicVolDown();
-    document.getElementById('mpBtn').onclick = () => window.__mpQueue();
-    document.getElementById('soloBtn').onclick = () => {
-      // defensive: main.js (module, async) may not have run yet on a cold page
-      if (typeof window.__startSolo === 'function') { window.__startSolo(); return; }
-      // fallback WITHOUT reload (a reload looped forever when the module was
-      // slow): hide the intro, tag the body — main.js picks the rest up when
-      // it finishes loading and sees the playing class
-      document.getElementById('intro').style.display = 'none';
-      document.body.classList.add('playing');
-      window.__inlineSoloStarted = true;
-    };
-
-    // character select is wired up in main.js (single source of truth)
-  </script>
 </div>
 <div id="ui"></div>
 <div id="tracker"></div>
@@ -241,6 +218,24 @@
 </div>
 <div id="wrap"><canvas id="game"></canvas></div>
 <canvas id="map" width="220" height="220"></canvas>
+<script>
+  // start-screen wiring — placed at body end so EVERY element exists, and
+  // null-safe so a stale HTML/JS mix can never crash before handlers attach
+  // (that crash was the "buttons do nothing" bug)
+  const $id = id => document.getElementById(id);
+  if ($id('musicBtn')) $id('musicBtn').onclick = () => window.__musicBtnClick && window.__musicBtnClick();
+  if ($id('musicSkip')) $id('musicSkip').onclick = () => window.__musicNext && window.__musicNext();
+  if ($id('musicVolUp')) $id('musicVolUp').onclick = () => window.__musicVolUp && window.__musicVolUp();
+  if ($id('musicVolDown')) $id('musicVolDown').onclick = () => window.__musicVolDown && window.__musicVolDown();
+  if ($id('mpBtn')) $id('mpBtn').onclick = () => window.__mpQueue && window.__mpQueue();
+  if ($id('soloBtn')) $id('soloBtn').onclick = () => {
+    if (window.__startSolo) { window.__startSolo(); return; }
+    // module not ready yet: hide the intro now, main.js bridges via this flag
+    if ($id('intro')) $id('intro').style.display = 'none';
+    document.body.classList.add('playing');
+    window.__inlineSoloStarted = true;
+  };
+</script>
 <div id="victory">
   <h1>👑 VICTORY ROYALE</h1>
   <p id="vicStats"></p>
