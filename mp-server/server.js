@@ -129,11 +129,16 @@ function handleMessage(p, m) {
       p.name = (m.name || 'Player').slice(0, 12);
       p.cls = ['echo', 'magnet', 'dash'].includes(m.cls) ? m.cls : 'echo';
       p.wantSize = Math.max(2, Math.min(MAX_PLAYERS, +m.size || 6));
+      p.coop = !!m.coop;   // co-op queue: teammates grouped together
       // join the matchmaking queue — matches group players by wanted size,
       // a lobby fills with anyone willing (their lobby size may be adjusted up)
       p.joinT = Date.now();
+      // DEDUPE: a player clicking 🌐 twice (or reconnecting) must not enter
+      // the queue twice — that spawned phantom slots and split lobbies
+      const existing = queue.indexOf(p.id);
+      if (existing >= 0) queue.splice(existing, 1);
       queue.push(p.id);
-      send(p.ws, { t: 'queued', pos: queue.filter(q => players.get(q)?.wantSize <= p.wantSize).length, size: p.wantSize, need: 1 });
+      send(p.ws, { t: 'queued', pos: queue.length, size: p.wantSize, need: Math.max(1, p.wantSize - queue.length) });
       break;
     case 'state':
       // authoritative-ish client state (like many indie games): trust x/y/hp
@@ -166,13 +171,31 @@ function handleMessage(p, m) {
   }
 }
 
-// ---- matchmaking: start a match when 2+ players queued (6s grace) ----
+// ---- matchmaking: group by wanted lobby size (+ coop squads) ----
+// start when the first waiter's lobby is full, or after 25s (min 2) so
+// nobody hangs alone. coop players are grouped together — they become allies.
 setInterval(() => {
-  if (queue.length >= 2) {
+  if (!queue.length) return;
+  const now = Date.now();
+  // drop stale entries (players gone without a close frame)
+  for (let i = queue.length - 1; i >= 0; i--) if (!players.get(queue[i])) queue.splice(i, 1);
+  if (!queue.length) return;
+  const first = players.get(queue[0]);
+  const group = queue.filter(id => {
+    const q = players.get(id);
+    if (!q) return false;
+    if (now - q.joinT > 25000) return true;                       // waited long enough
+    return q.wantSize === first.wantSize && q.coop === first.coop; // same lobby type
+  });
+  const full = group.length >= first.wantSize;
+  const aged = group.length >= 2;
+  if (full || aged) {
+    const take = Math.min(full ? first.wantSize : group.length, MAX_PLAYERS);
+    const rosterIds = group.slice(0, take);
+    for (const id of rosterIds) { const qi = queue.indexOf(id); if (qi >= 0) queue.splice(qi, 1); }
     const matchId = 'm' + Date.now();
-    const roster = new Set(queue.splice(0, Math.min(queue.length, MAX_PLAYERS)));
-    matches.set(matchId, { players: roster, startedAt: Date.now(), state: 'live' });
-    // spawn positions ring around the drop point
+    const roster = new Set(rosterIds);
+    matches.set(matchId, { players: roster, startedAt: now, state: 'live' });
     let i = 0;
     for (const id of roster) {
       const p = players.get(id);
@@ -180,15 +203,16 @@ setInterval(() => {
       const a = (i / roster.size) * Math.PI * 2;
       p.x = Math.round(50 * 32 + Math.cos(a) * 260); p.y = Math.round(33 * 32 + Math.sin(a) * 200);
       p.hp = 100; p.alive = true; p.matchId = matchId;
-      send(p.ws, {
-        t: 'start', matchId, yourId: p.id, cls: p.cls, name: p.name,
-        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, name: o.name, cls: o.cls, x: o.x, y: o.y }; })
-      });
+      send(p.ws, { t: 'start', matchId, yourId: p.id, cls: p.cls, name: p.name, coop: !!p.coop,
+        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, name: o.name, cls: o.cls, x: o.x, y: o.y, coop: !!o.coop }; }) });
       i++;
     }
-  } else if (queue.length === 1) {
-    const p = players.get(queue[0]);
-    if (p) send(p.ws, { t: 'queued', pos: 1, need: 1 });
+  } else {
+    for (const id of queue) {
+      const p = players.get(id); if (!p) continue;
+      const g = queue.filter(qid => { const q = players.get(qid); return q && q.wantSize === p.wantSize && q.coop === p.coop; });
+      send(p.ws, { t: 'queued', pos: g.indexOf(id) + 1, size: p.wantSize, need: Math.max(0, p.wantSize - g.length) });
+    }
   }
 }, 1000);
 

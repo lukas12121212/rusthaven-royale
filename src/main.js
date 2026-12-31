@@ -363,8 +363,19 @@ window.__startSolo = () => {
   started = true;
   document.getElementById('intro').style.display = 'none';
   document.body.classList.add('playing');
+  BR.mode = 'solo';
   brStartRoyale();
   startGameMusic();
+};
+
+// CO-OP: queue online with a friend — you join as ALLIES vs a bot squad
+window.__startCoop = () => {
+  mpMode = true;
+  mpQEl().style.display = 'block';
+  const size = parseInt(document.getElementById('mpSize')?.value || '4', 10);
+  mpQText().textContent = `Connecting… (co-op lobby of ${size})`;
+  connectMp(charSel, 'Top G', mpEvent, size, true);
+  startMenuMusic();
 };
 
 // server status probe on load: tell players if online play is up
@@ -401,12 +412,14 @@ function mpEvent(m) {
     document.body.classList.add('playing');
     player.hp = player.maxHp;
     player.x = 50 * TILE; player.y = 33 * TILE;
+    BR.mode = m.coop ? 'coop' : 'pvp';
     brStart();
-    // fill remaining slots with bots so the match is always 12
-    brSpawnFighters(map, SOLID, brMkFighter, getRemotes());
+    // fill remaining slots with bots; in coop, allied bots fight WITH you
+    brSpawnFighters(map, SOLID, brMkFighter, getRemotes(), !!m.coop);
     brScatterLoot();
     startGameMusic();
-    toast(`🌐 ONLINE MATCH: ${m.players.length} real fighters joined!`);
+    toast(m.coop ? `🤝 CO-OP MATCH: ${m.players.length} fighters — bots out there, allies beside you!`
+                 : `🌐 ONLINE MATCH: ${m.players.length} real fighters joined!`);
   } else if (m.t === 'offline') {
     mpQText().textContent = '⚔ Arena offline — the server is waking up. Try again in 5 min.';
     mpQText().style.color = '#d05050';

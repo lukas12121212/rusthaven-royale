@@ -166,7 +166,9 @@
   </div>
   <div class="mode-row">
     <button id="soloBtn" class="modebtn sel" style="font-size:15px;padding:14px 30px">🪂 PLAY SOLO — vs 11 BOTS</button>
+    <button id="coopBtn" class="modebtn" style="font-size:15px;padding:14px 30px;border-color:#8be26a;color:#8be26a">🤝 PLAY CO-OP — team up vs bots</button>
   </div>
+  <div style="font-size:11.5px;color:#6a8a5a;margin-top:4px;min-height:16px" id="coopInfo">Co-op: queue together with a friend, bots fill the enemy squad — you fight side by side, last team wins!</div>
   <div class="mode-row" style="margin-top:8px">
     <button id="mpBtn" class="modebtn" style="border-color:#5db6e5;color:#9ad0e8;font-size:14px;padding:12px 24px">🌐 PLAY WITH PLAYERS — join the queue</button>
     <select id="mpSize" style="font-family:inherit;font-size:14px;background:#171008;color:#9ad0e8;border:2px solid #5db6e5;border-radius:10px;padding:12px;cursor:pointer">
@@ -235,6 +237,7 @@
   if ($id('musicVolUp')) $id('musicVolUp').onclick = () => window.__musicVolUp && window.__musicVolUp();
   if ($id('musicVolDown')) $id('musicVolDown').onclick = () => window.__musicVolDown && window.__musicVolDown();
   if ($id('mpBtn')) $id('mpBtn').onclick = () => window.__mpQueue && window.__mpQueue();
+  if ($id('coopBtn')) $id('coopBtn').onclick = () => window.__startCoop && window.__startCoop();
   if ($id('soloBtn')) $id('soloBtn').onclick = () => {
     if (window.__startSolo) { window.__startSolo(); return; }
     // module not ready yet: hide the intro now, main.js bridges via this flag

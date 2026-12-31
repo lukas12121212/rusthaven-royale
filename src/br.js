@@ -8,6 +8,7 @@ import { TILE, MAP_W, MAP_H } from './world.js';
 
 export const BR = {
   active: false,
+  mode: 'solo',        // solo | coop — coop: last TEAM wins, allies share victory
   phase: 'idle',       // idle | grace | fight | won | lost
   fighters: [],        // AI braves: {x,y,hp,maxHp,level,gearAtk,gearArm,name,color,alive,state,target,nextThink,hitFlash}
   graceT: 0,           // countdown remaining in grace phase
@@ -67,16 +68,26 @@ export function brInit(map, SOLID, spawnFns) {
 }
 
 // called by main.js to build the AI roster
-export function brSpawnFighters(map, SOLID, mkFighter, realPlayers = []) {
+export function brSpawnFighters(map, SOLID, mkFighter, realPlayers = [], coop = false) {
   const spots = scatter(map, SOLID);
   BR.fighters = [];
   const names = [...NAMES].sort(() => Math.random() - .5);
+  const classes = ['echo', 'magnet', 'dash'];
   // fill the match to 12: real players first (they render via mp.js), then bots
-  const botCount = Math.max(0, 11 - realPlayers.length);
-  for (let i = 0; i < botCount; i++) {
+  // co-op: 3 allied bots fight WITH you, the rest are hostiles
+  const allyCount = (coop || BR.mode === 'coop') ? 3 : 0;
+  const botCount = Math.max(0, 11 - allyCount - realPlayers.length);
+  for (let i = 0; i < allyCount; i++) {
+    const [tx, ty] = spots[i % spots.length];
+    BR.fighters.push(mkFighter({
+      name: names[i], color: '#8be26a',        // allies glow green like the karma-good color
+      cls: classes[i % 3], ally: true,
+      x: (tx + 1) * TILE + 16, y: ty * TILE + 16, level: 1,
+    }));
+  }
+  for (let i = allyCount; i < allyCount + botCount; i++) {
     const [tx, ty] = spots[i % spots.length];
     // bots pick a class too — same roster as the player: echo/magnet/dash
-    const classes = ['echo', 'magnet', 'dash'];
     BR.fighters.push(mkFighter({
       name: names[i], color: COLORS[i % COLORS.length],
       cls: classes[i % 3],
@@ -220,8 +231,17 @@ function killFighter(f, api, by) {
   BR.killFeed = BR.killFeed.slice(0, 5);
   api.onKill(f, by);
   // ANY death can end the match — AI-vs-AI, zone burn, or your bullets.
-  // Only the player can win: aliveCount includes the player, so 1 = just you.
-  if (BR.aliveCount <= 1 && BR.phase === 'fight') { BR.phase = 'won'; api.onWin(); }
+  // SOLO: only the player can win (aliveCount includes the player, 1 = you).
+  // CO-OP: friendly fighters (tagged ally:true) share the victory — if only
+  // allies remain, the whole squad wins together.
+  if (BR.phase === 'fight') {
+    const living = BR.fighters.filter(f => f.alive);
+    if (BR.mode === 'coop') {
+      if (living.length === 0) { BR.phase = 'won'; api.onWin(); }   // squad sweep
+    } else if (BR.aliveCount <= 1) {
+      BR.phase = 'won'; api.onWin();
+    }
+  }
 }
 
 export function brPlayerKilledBy(api, by) {
