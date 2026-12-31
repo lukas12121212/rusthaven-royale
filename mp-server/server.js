@@ -24,8 +24,14 @@ const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   if (req.url === '/health') {
+    const lobbyCounts = {};
+    for (const id of queue) {
+      const q = players.get(id); if (!q) continue;
+      const key = `${q.wantSize}${q.coop ? 'coop' : 'pvp'}`;
+      lobbyCounts[key] = (lobbyCounts[key] || 0) + 1;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ ok: true, players: players.size, matches: matches.size }));
+    return res.end(JSON.stringify({ ok: true, players: players.size, matches: matches.size, lobbies: lobbyCounts }));
   }
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('Rusthaven Royale multiplayer server');
@@ -171,29 +177,41 @@ function handleMessage(p, m) {
   }
 }
 
-// ---- matchmaking: group by wanted lobby size (+ coop squads) ----
-// start when the first waiter's lobby is full, or after 25s (min 2) so
-// nobody hangs alone. coop players are grouped together — they become allies.
+// ---- matchmaking: multiple PARALLEL lobbies ----
+// Every distinct (size, coop) combination forms its own lobby — several
+// matches can run at once, and late joiners fill whichever lobby fits.
+// A lobby starts when: full, or its oldest waiter passed 25s (min 2).
 setInterval(() => {
-  if (!queue.length) return;
   const now = Date.now();
   // drop stale entries (players gone without a close frame)
   for (let i = queue.length - 1; i >= 0; i--) if (!players.get(queue[i])) queue.splice(i, 1);
   if (!queue.length) return;
-  const first = players.get(queue[0]);
-  const group = queue.filter(id => {
-    const q = players.get(id);
-    if (!q) return false;
-    if (now - q.joinT > 25000) return true;                       // waited long enough
-    return q.wantSize === first.wantSize && q.coop === first.coop; // same lobby type
-  });
-  const full = group.length >= first.wantSize;
-  const aged = group.length >= 2;
-  if (full || aged) {
-    const take = Math.min(full ? first.wantSize : group.length, MAX_PLAYERS);
-    const rosterIds = group.slice(0, take);
-    for (const id of rosterIds) { const qi = queue.indexOf(id); if (qi >= 0) queue.splice(qi, 1); }
-    const matchId = 'm' + Date.now();
+
+  // group the queue into lobbies by (size, coop)
+  const lobbies = new Map(); // key -> [ids]
+  for (const id of queue) {
+    const q = players.get(id); if (!q) continue;
+    const key = `${q.wantSize}:${q.coop ? 'coop' : 'pvp'}`;
+    if (!lobbies.has(key)) lobbies.set(key, []);
+    lobbies.get(key).push(id);
+  }
+
+  const started = [];
+  for (const [key, ids] of lobbies) {
+    const [szStr, mode] = key.split(':');
+    const size = parseInt(szStr, 10);
+    const first = players.get(ids[0]);
+    const aged = ids.length >= 2 && (now - first.joinT > 25000);
+    if (ids.length >= size || aged) {
+      const take = Math.min(ids.length >= size ? size : ids.length, MAX_PLAYERS);
+      const rosterIds = ids.slice(0, take);
+      for (const id of rosterIds) { const qi = queue.indexOf(id); if (qi >= 0) queue.splice(qi, 1); }
+      started.push([rosterIds, mode === 'coop']);
+    }
+  }
+
+  for (const [rosterIds, coop] of started) {
+    const matchId = 'm' + Date.now() + Math.floor(Math.random() * 999);
     const roster = new Set(rosterIds);
     matches.set(matchId, { players: roster, startedAt: now, state: 'live' });
     let i = 0;
@@ -203,16 +221,21 @@ setInterval(() => {
       const a = (i / roster.size) * Math.PI * 2;
       p.x = Math.round(50 * 32 + Math.cos(a) * 260); p.y = Math.round(33 * 32 + Math.sin(a) * 200);
       p.hp = 100; p.alive = true; p.matchId = matchId;
-      send(p.ws, { t: 'start', matchId, yourId: p.id, cls: p.cls, name: p.name, coop: !!p.coop,
-        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, name: o.name, cls: o.cls, x: o.x, y: o.y, coop: !!o.coop }; }) });
+      send(p.ws, { t: 'start', matchId, yourId: p.id, cls: p.cls, name: p.name, coop,
+        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, name: o.name, cls: o.cls, x: o.x, y: o.y, coop }; }) });
       i++;
     }
-  } else {
-    for (const id of queue) {
-      const p = players.get(id); if (!p) continue;
-      const g = queue.filter(qid => { const q = players.get(qid); return q && q.wantSize === p.wantSize && q.coop === p.coop; });
-      send(p.ws, { t: 'queued', pos: g.indexOf(id) + 1, size: p.wantSize, need: Math.max(0, p.wantSize - g.length) });
-    }
+  }
+
+  // queue position updates per lobby
+  for (const [key, ids] of lobbies) {
+    const [szStr, mode] = key.split(':');
+    const size = parseInt(szStr, 10);
+    ids.forEach((id, idx) => {
+      const p = players.get(id); if (!p) return;
+      if (started.some(([rids]) => rids.includes(id))) return;
+      send(p.ws, { t: 'queued', pos: idx + 1, size, need: Math.max(0, size - ids.length) });
+    });
   }
 }, 1000);
 
