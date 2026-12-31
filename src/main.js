@@ -372,8 +372,8 @@ window.__startSolo = () => {
 window.__startCoop = () => {
   mpMode = true;
   mpQEl().style.display = 'block';
-  const size = parseInt(document.getElementById('mpSize')?.value || '4', 10);
-  mpQText().textContent = `Connecting… (co-op lobby of ${size})`;
+  const size = parseInt(document.getElementById('coopSize')?.value || '4', 10);
+  mpQText().textContent = `Connecting… (co-op squad of ${size})`;
   connectMp(charSel, 'Top G', mpEvent, size, true);
   startMenuMusic();
 };

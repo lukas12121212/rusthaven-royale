@@ -166,9 +166,15 @@
   </div>
   <div class="mode-row">
     <button id="soloBtn" class="modebtn sel" style="font-size:15px;padding:14px 30px">🪂 PLAY SOLO — vs 11 BOTS</button>
-    <button id="coopBtn" class="modebtn" style="font-size:15px;padding:14px 30px;border-color:#8be26a;color:#8be26a">🤝 PLAY CO-OP — team up vs bots</button>
+    <select id="coopSize" style="font-family:inherit;font-size:14px;background:#171008;color:#8be26a;border:2px solid #8be26a;border-radius:10px;padding:12px;cursor:pointer">
+      <option value="2">2 players (you + 1 friend)</option>
+      <option value="3">3 players</option>
+      <option value="4" selected>4 players (full squad)</option>
+      <option value="6">6 players</option>
+    </select>
+    <button id="coopBtn" class="modebtn" style="font-size:15px;padding:14px 30px;border-color:#8be26a;color:#8be26a">🤝 PLAY CO-OP</button>
   </div>
-  <div style="font-size:11.5px;color:#6a8a5a;margin-top:4px;min-height:16px" id="coopInfo">Co-op: queue together with a friend, bots fill the enemy squad — you fight side by side, last team wins!</div>
+  <div style="font-size:11.5px;color:#6a8a5a;margin-top:4px;min-height:16px" id="coopInfo">Co-op: pick a squad size, click 🤝 — your friends queue the same way, allies (green) fill the rest, and you fight the bot horde together!</div>
   <div class="mode-row" style="margin-top:8px">
     <button id="mpBtn" class="modebtn" style="border-color:#5db6e5;color:#9ad0e8;font-size:14px;padding:12px 24px">🌐 PLAY WITH PLAYERS — join the queue</button>
     <select id="mpSize" style="font-family:inherit;font-size:14px;background:#171008;color:#9ad0e8;border:2px solid #5db6e5;border-radius:10px;padding:12px;cursor:pointer">
