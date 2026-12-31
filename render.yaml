@@ -1,0 +1,12 @@
+# Render Blueprint: deploys the multiplayer arena server automatically.
+# Go to https://dashboard.render.com/blueprint/new?repo=lukas12121212/rusthaven-royale
+# and click "Apply" — everything below is preconfigured.
+services:
+  - type: web
+    name: rusthaven-royale
+    runtime: node
+    rootDir: mp-server
+    buildCommand: ""
+    startCommand: node server.js
+    plan: free
+    healthCheckPath: /health
