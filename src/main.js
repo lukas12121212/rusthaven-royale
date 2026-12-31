@@ -395,7 +395,10 @@ window.__startCoop = () => {
       const j = await r.json();
       let lobbyTxt = '';
       if (j.lobbies && Object.keys(j.lobbies).length) {
-        lobbyTxt = ' · ' + Object.entries(j.lobbies).map(([k, v]) => `${v} waiting (${k.replace('pvp', 'pvp)').replace('coop', 'co-op)')}`)).join(' · ');
+        lobbyTxt = ' · ' + Object.entries(j.lobbies).map(([k, v]) => {
+          const label = k.includes('coop') ? 'co-op' : 'pvp';
+          return `${v} waiting (${label})`;
+        }).join(' · ');
       }
       el().innerHTML = `<span style="color:#8be26a">● arena online</span> — ${j.matches} live match${j.matches === 1 ? '' : 'es'}${lobbyTxt}`;
       return;
