@@ -11,7 +11,7 @@ export const BR = {
   phase: 'idle',       // idle | grace | fight | won | lost
   fighters: [],        // AI braves: {x,y,hp,maxHp,level,gearAtk,gearArm,name,color,alive,state,target,nextThink,hitFlash}
   graceT: 0,           // countdown remaining in grace phase
-  GRACE_LEN: 300,      // 5 minutes
+  GRACE_LEN: 30,       // 30 seconds of looting — was 300 (5 min), too slow
   zone: { cx: 0, cy: 0, r: 0, targetR: 0, tx: 0, ty: 0 }, // in px, shrinking
   aliveCount: 12,
   killFeed: [],        // {text, t}
@@ -73,8 +73,11 @@ export function brSpawnFighters(map, SOLID, mkFighter) {
   const names = [...NAMES].sort(() => Math.random() - .5);
   for (let i = 0; i < 11; i++) {
     const [tx, ty] = spots[i % spots.length];
+    // bots pick a class too — same roster as the player: echo/magnet/dash
+    const classes = ['echo', 'magnet', 'dash'];
     BR.fighters.push(mkFighter({
       name: names[i], color: COLORS[i % COLORS.length],
+      cls: classes[i % 3],
       x: tx * TILE + 16, y: ty * TILE + 16, level: 1,
     }));
   }
@@ -86,6 +89,10 @@ export function brUpdate(dt, api) {
   // match over: freeze the simulation — no more zone burn or AI brawls
   if (BR.phase !== 'grace' && BR.phase !== 'fight') return;
   const t = api.now();
+  // TRUTH PASS: aliveCount is always derived from who is actually alive —
+  // kills through any path (bullets, fists, GL splash, zone, AI brawl) keep
+  // the counter honest. No more "8 alive" with nobody on the map.
+  BR.aliveCount = 1 + BR.fighters.filter(f => f.alive).length;
   // zone state machine
   if (BR.phase === 'grace') {
     BR.graceT -= dt;
@@ -109,20 +116,23 @@ export function brUpdate(dt, api) {
     return;
   }
 
-  // zone shrink schedule: every 45s a new smaller circle
+  // zone shrink schedule: early circles take their time; the last 5 shrink
+  // fast and often so endgames take minutes, not an afternoon
   const z = BR.zone;
   z.timer = (z.timer ?? 45) - dt;
+  const shrinkNum = Math.round(Math.log(z.targetR / 180) / Math.log(1 / 0.72)) ; // how deep we are
+  const lateGame = z.targetR < 900;                     // ~last 5 circles
   if (z.timer <= 0 && z.targetR > 180) {
-    z.timer = 45;
-    z.targetR = Math.max(180, z.targetR * 0.72);
+    z.timer = lateGame ? 14 : 45;                        // late: 14s per circle
+    z.targetR = Math.max(180, z.targetR * (lateGame ? 0.62 : 0.72)); // late: much tighter
     // new center biased inside the old circle
     const ang = Math.random() * Math.PI * 2;
     const off = (z.r - z.targetR) * 0.5 * Math.random();
     z.tx = z.cx + Math.cos(ang) * off; z.ty = z.cy + Math.sin(ang) * off;
   }
-  // ease current circle toward target
+  // ease current circle toward target — late game it MOVES faster
   if (z.r > z.targetR) {
-    const k = Math.min(1, dt * 0.35);
+    const k = Math.min(1, dt * (lateGame ? 0.9 : 0.35));
     z.r += (z.targetR - z.r) * k;
     z.cx += (z.tx - z.cx) * k; z.cy += (z.ty - z.cy) * k;
   }
@@ -137,18 +147,41 @@ export function brUpdate(dt, api) {
       f.hp -= 6 * dt * (1 + (BR.aliveCount < 6 ? 1 : 0));
       if (Math.random() < dt * 6) api.fx(f.x, f.y - 20, '#e8a13a');
       if (f.hp <= 0) killFighter(f, api, 'the zone');
+      continue; // dead this frame — skip AI logic
     }
-    // pick target: nearest living fighter (incl. player)
+    // DRIFT BACK TO THE ZONE: fighters far outside circle beeline home so
+    // nobody idles out in a corner while the counter says they're alive
+    if (dz > z.r * 0.9) {
+      const ang = Math.atan2(z.cy - f.y, z.cx - f.x);
+      api.moveFighter(f, Math.cos(ang), Math.sin(ang), dt);
+      continue;
+    }
+    // PICK A FIGHT: instead of only chasing targets within 420px, a bored
+    // fighter (no target for a while) head-hunts the nearest living rival
+    // anywhere on the map — bots find each other, matches actually end
     if (f.nextThink > 0) f.nextThink -= dt;
     else {
       f.nextThink = 0.6 + Math.random() * 0.5;
+      // hunt radius grows as the match drags on — late game, everyone converges.
+      // CRITICAL: the PLAYER is weighted double — bots want the human, not
+      // just the nearest bot. This is why "no bot ever attacks me" happened:
+      // the nearest bot was usually another bot, and the player got ignored.
       const cands = [{ x: api.player.x, y: api.player.y, isPlayer: true }, ...BR.fighters.filter(o => o.alive && o !== f)];
       let best = null, bd = 1e9;
-      for (const c of cands) { const d = Math.hypot(c.x - f.x, c.y - f.y); if (d < bd && d > 1) { bd = d; best = c; } }
-      f.target = bd < 420 ? best : null;
+      for (const c of cands) {
+        let d = Math.hypot(c.x - f.x, c.y - f.y);
+        if (c.isPlayer) d *= 0.55;               // the human looks 2x closer
+        if (d < bd && d > 1) { bd = d; best = c; }
+      }
+      const huntR = 500 + Math.max(0, 60 - BR.aliveCount) * 70;
+      f.target = bd < huntR ? best : null;
       if (!f.target) {
-        // drift toward zone center
-        f.wander = { x: z.cx + (Math.random() - .5) * z.r * .8, y: z.cy + (Math.random() - .5) * z.r * .8 };
+        // drift toward zone center, biased toward the last known rival so
+        // bots cluster into endgame brawls instead of orbiting empty space
+        f.wander = {
+          x: z.cx + (Math.random() - .5) * z.r * .8 + (best ? (best.x - z.cx) * .25 : 0),
+          y: z.cy + (Math.random() - .5) * z.r * .8 + (best ? (best.y - z.cy) * .25 : 0),
+        };
       }
     }
     const tgt = f.target;
@@ -156,9 +189,11 @@ export function brUpdate(dt, api) {
     if (tgt) {
       const d = Math.hypot(tgt.x - f.x, tgt.y - f.y) || 1;
       if (d > 34) { mx = (tgt.x - f.x) / d; my = (tgt.y - f.y) / d; }
-      else if (tgt.isPlayer) api.tryHitPlayer(f);
-      else {
-        // AI vs AI brawl
+      else if (tgt.isPlayer) {
+        api.tryHitPlayer(f);
+      } else {
+        // AI vs AI brawl (still happens — but the player looks 2x closer to
+        // every bot, so the human gets hunted first)
         tgt.hp -= 8 * dt * (1 + f.level * .12) * (1 - Math.min(.6, tgt.gearArm * .05));
         tgt.hitFlash = .15;
         if (tgt.hp <= 0) killFighter(tgt, api, f.name);

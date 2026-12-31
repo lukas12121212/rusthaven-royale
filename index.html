@@ -91,48 +91,103 @@
     border: 2px solid #6a5535; border-radius: 10px; padding: 10px 16px; cursor: pointer; transition: all .15s; }
   .modebtn:hover { border-color: #c9862b; color: #fff; transform: translateY(-2px); }
   .modebtn.sel { border-color: #8be26a; color: #8be26a; box-shadow: 0 0 14px #8be26a33; }
+  .char-row { display: flex; gap: 14px; justify-content: center; margin-top: 16px; }
+  .charcard { width: 190px; background: linear-gradient(160deg,#241c12,#171008); border: 2px solid #6a5535;
+    border-radius: 12px; padding: 12px 10px; cursor: pointer; transition: all .15s; }
+  .charcard:hover { border-color: #c9862b; transform: translateY(-2px); }
+  .charcard.sel { border-color: #8be26a; box-shadow: 0 0 16px #8be26a33; }
+  .charname { color: #ffe28a; font-size: 15px; letter-spacing: 1px; margin-bottom: 6px; }
+  .charcard.sel .charname { color: #8be26a; }
+  .chardesc { color: #bfb4a0; font-size: 11px; line-height: 1.45; }
   @keyframes blink { 50% { opacity: 0.25; } }
+  #victory { position: fixed; inset: 0; z-index: 60; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(40,30,12,.88), rgba(10,8,4,.96));
+    text-align: center; }
+  #victory.show { display: flex; }
+  #victory h1 { color: #ffe28a; font-size: 44px; letter-spacing: 4px;
+    text-shadow: 0 0 30px #ffb84a88, 2px 2px 0 #000; animation: vicPop .6s cubic-bezier(.2,1.6,.4,1); }
+  #victory p { color: #e8d9b8; font-size: 16px; margin-top: 12px; }
+  @keyframes vicPop { 0% { transform: scale(.3); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  #confetti { position: fixed; inset: 0; z-index: 59; pointer-events: none; }
   #musicbox { position: fixed; bottom: 12px; left: 12px; z-index: 20; display: flex; gap: 8px; }
   #musicbox button { font-family: inherit; font-size: 11px; color: #cfc4b0;
     background: rgba(20,14,8,.85); border: 1px solid #6a5535; border-radius: 8px;
     padding: 7px 10px; cursor: pointer; }
   #musicbox button:hover { border-color: #c9862b; color: #fff; }
+  body.playing #musicSkip { display: none; }  /* in-game: next goes through Shift+N anyway */
   #musicFrame { position: fixed; width: 300px; height: 166px; bottom: 52px; left: 12px;
     z-index: 19; display: none; border-radius: 12px; overflow: hidden; box-shadow: 0 6px 24px #000a; }
   #musicFrame.show { display: block; }
   #map { position: fixed; top: 12px; right: 12px; z-index: 10; display: none; }
+  /* ---- touch controls (phones/tablets) — only shown on touch devices ---- */
+  #touchUI { position: fixed; inset: 0; z-index: 25; display: none; pointer-events: none; }
+  body.touch #touchUI { display: block; }
+  #tStick { position: absolute; bottom: 90px; left: 26px; width: 120px; height: 120px;
+    border-radius: 50%; background: rgba(30,22,14,.35); border: 2px solid #c9862b55; pointer-events: auto; }
+  #tKnob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px;
+    border-radius: 50%; background: rgba(201,134,43,.55); border: 2px solid #c9862b; }
+  .tBtn { position: absolute; width: 66px; height: 66px; border-radius: 50%; pointer-events: auto;
+    background: rgba(30,22,14,.5); border: 2px solid #6a5535; color: #cfc4b0;
+    font-family: inherit; font-size: 11px; touch-action: none; user-select: none; }
+  .tBtn:active { border-color: #8be26a; color: #8be26a; }
+  #tPunch { right: 30px; bottom: 150px; }
+  #tKick  { right: 106px; bottom: 96px; }
+  #tFire  { right: 30px; bottom: 60px; }
+  #tAbil  { right: 106px; bottom: 176px; }
+  #tInter { right: 182px; bottom: 60px; }
 </style>
 </head>
 <body>
 <div id="intro">
   <h1>Top G: RUSTHAVEN KINGS</h1>
   <p>You are <b style="color:#c9862b">Top G</b> — dropped into <b>Rusthaven</b> with 11 rivals and two fists.<br>
-     Loot for <b style="color:#ffe28a">5:00</b> while the peace holds. Grab gear, guns and ammo.<br>
+     Loot for <b style="color:#ffe28a">0:30</b> while the peace holds. Grab gear, guns and ammo.<br>
      Then the <b style="color:#e87a5a">zone closes in</b> — last one standing takes the town.</p>
   <p>Some people here will hand you artifacts that change what you are.<br>
      <span class="karma-good">Help them → Good points → Light skills.</span><br>
      <span class="karma-bad">Rob and hurt → Reckless points → Dark Matter skills.</span></p>
   <div class="mode-row">
-    <button id="mode-royale" class="modebtn sel" style="cursor:default">🪂 RUSTHAVEN ROYALE — 12 drop in · 5:00 to loot · 1 walks out</button>
+    <button id="mode-royale" class="modebtn sel" style="cursor:default">🪂 RUSTHAVEN ROYALE — 12 drop in · 0:30 to loot · 1 walks out</button>
   </div>
-  <p class="start">— press ENTER —</p>
-  <div id="musicbox">
-    <button id="musicBtn">🎵 MUSIC: off</button>
-    <button id="musicSkip">⏭ next (Shift+N)</button>
+  <div class="char-row" id="charRow">
+    <div class="charcard sel" data-char="echo" tabindex="0">
+      <div class="charname">⏪ ECHO</div>
+      <div class="chardesc">Press G: teleport 1.6s back in time. 2s cooldown.</div>
+    </div>
+    <div class="charcard" data-char="magnet" tabindex="0">
+      <div class="charname">🪝 MAGNET</div>
+      <div class="chardesc">Press G: fires his grappling hook — pull yourself to walls & props, yank loot and people toward you. No cooldown. The hook is his whole specialty.</div>
+    </div>
+    <div class="charcard" data-char="dash" tabindex="0">
+      <div class="charname">💨 DASH</div>
+      <div class="chardesc">Press G: 3x sprint for 0.6s. 3s cooldown. Short and punchy.</div>
+    </div>
   </div>
+  <p class="start">— pick a fighter, then press ENTER —</p>
   <script src="https://w.soundcloud.com/player/api.js"></script>
   <script>
     // menu music starts on the first key/click (browser autoplay rule):
     // that same first ENTER that starts the game triggers it, or click the button
     document.getElementById('musicBtn').onclick = () => {
-      window.__musicStartMenu();
+      window.__musicBtnClick();
     };
     document.getElementById('musicSkip').onclick = () => window.__musicNext();
+    document.getElementById('musicVolUp').onclick = () => window.__musicVolUp();
+    document.getElementById('musicVolDown').onclick = () => window.__musicVolDown();
+
+    // character select is wired up in main.js (single source of truth)
   </script>
 </div>
 <div id="ui"></div>
 <div id="tracker"></div>
-<div id="help">WASD/arrows move &nbsp;·&nbsp; SPACE punch &nbsp;·&nbsp; R roundhouse &nbsp;·&nbsp; J rush &nbsp;·&nbsp; F special &nbsp;·&nbsp; H grapple hook &nbsp;·&nbsp; E talk/enter &nbsp;·&nbsp; K skills &nbsp;·&nbsp; Q quests &nbsp;·&nbsp; M map</div>
+<div id="musicbox">
+  <button id="musicBtn">🎵 MUSIC: off</button>
+  <button id="musicSkip">⏭ next (Shift+N)</button>
+  <button id="musicVolDown">🔊− (−)</button>
+  <button id="musicVolUp">🔊+ (+)</button>
+</div>
+<div id="help">WASD/arrows move &nbsp;·&nbsp; SPACE punch &nbsp;·&nbsp; R roundhouse &nbsp;·&nbsp; J rush &nbsp;·&nbsp; F fire gun &nbsp;·&nbsp; G fighter ability &nbsp;·&nbsp; V grapple hook &nbsp;·&nbsp; E talk/enter &nbsp;·&nbsp; K skills &nbsp;·&nbsp; Q quests &nbsp;·&nbsp; M map</div>
 <div id="toast"></div>
 <div id="dialog"><div class="who"></div><div class="text"></div></div>
 <div id="inv"><h2>⚔ Top G — LOADOUT ⚔</h2>
@@ -147,6 +202,19 @@
 </div>
 <div id="wrap"><canvas id="game"></canvas></div>
 <canvas id="map" width="220" height="220"></canvas>
+<div id="victory">
+  <h1>👑 VICTORY ROYALE</h1>
+  <p id="vicStats"></p>
+  <p class="again" style="color:#8be26a;font-size:15px">back to the start screen in <span id="vicCount">8</span>s…</p>
+</div>
+<div id="touchUI">
+  <div id="tStick"><div id="tKnob"></div></div>
+  <button class="tBtn" id="tPunch">PUNCH</button>
+  <button class="tBtn" id="tKick">KICK</button>
+  <button class="tBtn" id="tFire">FIRE</button>
+  <button class="tBtn" id="tAbil">ABILITY</button>
+  <button class="tBtn" id="tInter">TALK</button>
+</div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

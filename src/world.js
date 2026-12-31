@@ -259,7 +259,7 @@ export function tileColor(t, x, y) {
     case T.SIDEWALK: return P.sidewalk;
     case T.GRASS: return P.grass;
     case T.GRASS_TUFT: return P.grass;
-    case T.FLOWER: return n % 2 ? '#c96a8a' : '#e8d06a';
+    case T.FLOWER: return P.grass; // flowers are drawn as tiny dots on top, not a full square
     case T.DIRT: return P.dirt;
     case T.WATER: return n % 4 === 0 ? P.waterDark : P.water;
     case T.BUILDING: return P.woodDark;

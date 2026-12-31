@@ -1,0 +1,9 @@
+{
+  "name": "brother-of-dust",
+  "engine": "generic",
+  "launch": { "cmd": "C:\\Users\\DCI-Student\\.codegpt\\bin\\node.cmd", "args": ["server.cjs"] },
+  "log": { "stdout": true },
+  "ready": "Available on|http://",
+  "window": "Rusthaven",
+  "sourceRoots": ["src"]
+}

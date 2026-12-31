@@ -24,8 +24,31 @@ function playerUrl(track) {
 let menuW = null, gameW = null;
 let menuIframe = null, gameIframe = null;
 let gameOrder = [], gameIdx = 0;
+let lastGameFirst = null; // opener of the previous shuffle — never repeat it
 let mode = 'off'; // off | menu | game
 let on = false;   // master switch (music button)
+let volume = 30;      // keep it background-level so it doesn't drown the game sounds
+let gameVolume = 20;  // in-match: even quieter so punches/shouts stay audible
+
+function applyVolume() {
+  const v = mode === 'game' ? gameVolume : volume;
+  for (const w of [menuW, gameW]) {
+    if (w) { try { w.setVolume(v); } catch (e) { } }
+  }
+}
+
+// the widget sometimes ignores setVolume right after creation/play — retry a
+// few times until it sticks
+function setVolumeSticky(w, v) {
+  if (!w) return;
+  let tries = 0;
+  const tick = () => {
+    try { w.setVolume(v); w.getVolume?.(cur => { if (cur !== v && tries++ < 5) setTimeout(tick, 500); }); }
+    catch (e) { }
+  };
+  tick();
+  setTimeout(tick, 600); setTimeout(tick, 1500); setTimeout(tick, 3000);
+}
 
 function mkWidget(iframe) {
   if (window.SC && window.SC.Widget) return window.SC.Widget(iframe);
@@ -41,18 +64,24 @@ function ensureMenuPlayer() {
   menuIframe.allow = 'autoplay';
   menuIframe.style.cssText =
     'position:fixed;bottom:52px;left:12px;z-index:19;display:none;border-radius:12px;overflow:hidden;box-shadow:0 6px 24px #000a';
-  menuIframe.src = playerUrl([MENU_TRACK]);
+  menuIframe.src = playerUrl(MENU_TRACK);
   document.body.appendChild(menuIframe);
 }
 
 function ensureGamePlayer() {
   if (gameIframe) return;
-  // shuffle once per match, then advance through the list on track end
+  // shuffle once per match, then advance through the list on track end.
+  // avoid repeating the last track of the previous session as the opener:
+  // Fisher-Yates reshuffles until the first pick differs from lastFirst
   gameOrder = GAME_TRACKS.slice();
   for (let i = gameOrder.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [gameOrder[i], gameOrder[j]] = [gameOrder[j], gameOrder[i]];
   }
+  if (gameOrder.length > 1 && lastGameFirst && gameOrder[0] === lastGameFirst) {
+    [gameOrder[0], gameOrder[gameOrder.length - 1]] = [gameOrder[gameOrder.length - 1], gameOrder[0]];
+  }
+  lastGameFirst = gameOrder[0];
   gameIdx = 0;
   gameIframe = document.createElement('iframe');
   gameIframe.id = 'gameMusic';
@@ -75,6 +104,11 @@ function advanceGameTrack() {
   gameIdx = (gameIdx + 1) % gameOrder.length;
   try {
     gameW.load(playerUrl(gameOrder[gameIdx]), { auto_play: true });
+    // load() resets the widget: re-apply volume once it's ready
+    gameW.bind(window.SC.Widget.Events.READY, () => {
+      try { gameW.setVolume(gameVolume); } catch (e) { }
+      setVolumeSticky(gameW, gameVolume);
+    });
   } catch (e) {
     gameIframe.src = playerUrl(gameOrder[gameIdx]); // fallback
   }
@@ -87,8 +121,11 @@ export function startMenuMusic() {
   mode = 'menu';
   ensureMenuPlayer();
   menuIframe.style.display = 'block';
+  menuIframe.style.left = '12px';
+  if (nowEl) nowEl.style.display = 'none';
   if (!menuW) menuW = mkWidget(menuIframe);
-  if (menuW) { try { menuW.play(); } catch (e) { } }
+  if (menuW) { try { menuW.setVolume(volume); menuW.play(); } catch (e) { } }
+  setVolumeSticky(menuW, volume);
   updateBtn();
 }
 
@@ -99,9 +136,20 @@ export function startGameMusic() {
   if (menuW) { try { menuW.pause(); } catch (e) { } }
   if (menuIframe) menuIframe.style.display = 'none';
   ensureGamePlayer();
-  gameIframe.style.display = 'block';
+  // in-game: park the widget offscreen (keeps playing) and show a slim
+  // "artist — track" label instead of the big embed
+  gameIframe.style.left = '-1200px';
+  ensureNowEl();
   gameW = mkWidget(gameIframe);
-  if (gameW) { try { gameW.play(); } catch (e) { } }
+  if (gameW) {
+    try {
+      gameW.setVolume(gameVolume); gameW.play();
+      gameW.bind(window.SC.Widget.Events.READY, () => readTrack(gameW));
+      gameW.bind(window.SC.Widget.Events.PLAY, () => readTrack(gameW));
+    } catch (e) { }
+  }
+  setVolumeSticky(gameW, gameVolume);
+  startTrackPolling();
   updateBtn();
 }
 
@@ -109,7 +157,9 @@ export function backToMenu() {
   if (mode === 'menu') return;
   mode = 'menu';
   if (gameW) { try { gameW.pause(); } catch (e) { } }
-  if (gameIframe) gameIframe.style.display = 'none';
+  if (gameIframe) gameIframe.remove();
+  if (nowEl) nowEl.style.display = 'none';
+  stopTrackPolling();
   gameW = null; gameIframe = null; // fresh shuffle next match
   if (on) { ensureMenuPlayer(); menuIframe.style.display = 'block'; }
   if (menuW) { try { menuW.play(); } catch (e) { } }
@@ -145,7 +195,58 @@ export function nextTrack() {
   if (w) { try { w.next(); if (on) w.play(); } catch (e) { } }
 }
 
+export function volumeUp() {
+  if (mode === 'game') gameVolume = Math.min(100, gameVolume + 10);
+  else volume = Math.min(100, volume + 10);
+  applyVolume();
+  updateBtn();
+}
+
+export function volumeDown() {
+  if (mode === 'game') gameVolume = Math.max(0, gameVolume - 10);
+  else volume = Math.max(0, volume - 10);
+  applyVolume();
+  updateBtn();
+}
+
+// ---- now-playing label (visible in the corner while the widget is hidden) ----
+let nowEl = null, pollTimer = null;
+function ensureNowEl() {
+  if (nowEl) return;
+  nowEl = document.createElement('div');
+  nowEl.id = 'nowPlaying';
+  nowEl.style.cssText =
+    'position:fixed;bottom:46px;left:12px;z-index:21;color:#ffe28a;font-size:12px;' +
+    'text-shadow:1px 1px 0 #000;background:rgba(20,14,8,.8);border:1px solid #6a5535;' +
+    'border-radius:8px;padding:6px 12px;display:none;max-width:320px;white-space:nowrap;' +
+    'overflow:hidden;text-overflow:ellipsis;font-family:Consolas,monospace';
+  document.body.appendChild(nowEl);
+}
+function readTrack(w) {
+  if (!w || !w.getCurrentSound) return;
+  try {
+    w.getCurrentSound(s => {
+      if (!s || !nowEl) return;
+      const title = s.title || '';
+      const artist = (s.user && s.user.username) || '';
+      nowEl.textContent = `🎵 ${artist} — ${title}`;
+      nowEl.style.display = 'block';
+    });
+  } catch (e) { }
+}
+function startTrackPolling() {
+  stopTrackPolling();
+  pollTimer = setInterval(() => {
+    if (mode === 'game' && on) readTrack(gameW);
+    else if (mode === 'menu') readTrack(menuW);
+  }, 4000);
+}
+function stopTrackPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
 function updateBtn() {
   const btn = document.getElementById('musicBtn');
-  if (btn) btn.textContent = on ? '🎵 MUSIC: on' : '🎵 MUSIC: off';
+  const v = mode === 'game' ? gameVolume : volume;
+  if (btn) btn.textContent = on ? `🎵 MUSIC: on (${v}%)` : '🎵 MUSIC: off';
 }

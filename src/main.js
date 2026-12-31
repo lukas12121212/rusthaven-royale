@@ -5,7 +5,7 @@ import { SFX } from './sound.js';
 import { INTERIORS } from './interiors.js';
 import { FX, fxBurst, fxRing, fxFlash, fxStreak, fxLight, fxUpdate, fxDrawWorld, initFx } from './fx.js';
 import { BR, brStart, brUpdate, brSpawnFighters, brCreditKill, brPlayerKilledBy, brHudLines } from './br.js';
-import { startMenuMusic, startGameMusic, backToMenu, toggleMusic, nextTrack } from './music.js';
+import { startMenuMusic, startGameMusic, backToMenu, toggleMusic, nextTrack, volumeUp, volumeDown } from './music.js';
 
 // browser autoplay: music may only start inside a user gesture — hook every
 // first key/click on the intro screen. ENTER does double duty (start game + music)
@@ -18,7 +18,14 @@ function firstGestureMusic() {
 addEventListener('keydown', firstGestureMusic);
 addEventListener('click', firstGestureMusic);
 window.__musicStartMenu = () => { musicPrimed = true; startMenuMusic(); };
+// the MUSIC button: first click starts the menu track, later clicks toggle on/off
+window.__musicBtnClick = () => {
+  if (!started && !musicPrimed) { window.__musicStartMenu(); return; }
+  toggleMusic();
+};
 window.__musicNext = nextTrack;
+window.__musicVolUp = volumeUp;
+window.__musicVolDown = volumeDown;
 window.__musicToggle = toggleMusic;
 window.__musicToGame = startGameMusic;
 window.__musicToMenu = backToMenu;
@@ -86,6 +93,8 @@ function keyOutBackground(img) {
   return out;
 }
 const IMG_NAMES = ['player', 'player-front', 'player-back', 'ally', 'ally-front', 'enemy', 'enemy-front',
+  // class sprites: chosen on the start screen — echo (time), magnet (hook), dash (sprint)
+  'char-echo', 'char-magnet', 'char-dash',
   'player-walk-front-1', 'player-walk-front-2', 'player-walk-side-1', 'player-walk-side-2', 'player-walk-back-1', 'player-walk-back-2',
   'player-idle-1', 'player-idle-2', 'player-idle-3',
   'player-idle-new-1', 'player-idle-new-2', 'player-idle-new-3',
@@ -130,6 +139,9 @@ for (const n of Object.keys(imgs)) {
 function spriteFor(base, facing, moving, walkT) {
   // redesigned 3-frame cycles take priority when available
   if (base === 'player') {
+    // class sprite: the chosen fighter's unique look (echo/magnet/dash)
+    const cls = ['echo', 'magnet', 'dash'].includes(window.__selectedChar) ? 'char-' + window.__selectedChar : null;
+    if (cls && okImg(cls) && player.kickAnim <= 0 && player.punchAnim <= 0) return cls;
     // punch: dedicated 2-frame attack pose while punchAnim is active
     if (player && player.punchAnim > 0) {
       const pk = 'player-punch-' + (player.punchAnim > .11 ? 1 : 2);
@@ -178,12 +190,12 @@ let started = false;
 // ================= BATTLE ROYALE (Rusthaven Royale) =================
 // 12 fighters, 5-min grace to level up, then the zone shrinks and the
 // last one standing wins. AI opponents for now; online PvP can layer on.
-const brFighters = BR.fighters;
 function brMkFighter(o) {
   return { ...o, hp: 100, maxHp: 100, gearAtk: 2, gearArm: 1, alive: true, hitFlash: 0, target: null, nextThink: 0, wander: null, w: 20, h2: 30 };
 }
-// the first 3 fighters spawn within a screen or two of the drop point so the
-// looting phase has visible rivals instead of an empty map
+// live reference — BR.fighters gets REPLACED by brSpawnFighters(), so a
+// captured array would go stale (that was the invisible-bots bug)
+const brFighters = () => BR.fighters;
 const BR_NEAR_SPAWNS = [[46, 30], [55, 36], [50, 40]];
 function brFighterSpot(i, spots) {
   if (i < BR_NEAR_SPAWNS.length) {
@@ -222,6 +234,7 @@ function brApi() {
     onWin: () => {
       qtoast('👑 #1 VICTORY ROYALE — RUSTHAVEN IS YOURS!', 'artifact');
       SFX.quest();
+      window.__victory();
     },
   };
 }
@@ -232,23 +245,31 @@ function brStartRoyale() {
   brStart();
   brSpawnFighters(map, SOLID, brMkFighter);
   brScatterLoot();
-  qtoast('🪂 ROYALE: 12 fighters dropped. 5:00 grace — farm gear, no attacking!', 'quest');
+  qtoast('🪂 ROYALE: 12 fighters dropped. 0:30 grace — loot fast, no attacking!', 'quest');
+}
+// hex color helper: lighten (+amt) or darken (-amt) a #rrggbb color
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+  const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt));
+  const b = Math.max(0, Math.min(255, (n & 255) + amt));
+  return `rgb(${r},${g},${b})`;
 }
 // ground loot for the looting phase: gear + coins scattered on walkable tiles
 function brScatterLoot() {
   lootDrops.length = 0;
   let placed = 0, tries = 0;
-  while (placed < 90 && tries < 4000) {
+  while (placed < 110 && tries < 6000) {
     tries++;
     const tx = 2 + (Math.random() * (MAP_W - 4) | 0), ty = 2 + (Math.random() * (MAP_H - 4) | 0);
     if (SOLID.has(map[ty * MAP_W + tx])) continue;
     const x = tx * TILE + 16, y = ty * TILE + 16;
-    if (Math.random() < .55) {
+    if (Math.random() < .38) {
       // gear drop from the non-cult pool (tiered so late map = better gear)
       const pool = GEAR.filter(g => !g.cult);
       const g = pool[(Math.random() * pool.length) | 0];
       lootDrops.push({ x, y, type: 'gear', gear: g, vx: 0, vy: 0, t: 0 });
-    } else if (Math.random() < .5) {
+    } else if (Math.random() < .68) {
       // ammo gun drop: 9mm (12 rds) or Uzi (25 rds) — guns are the fun loot
       const gun = GUNS[(Math.random() * GUNS.length) | 0];
       lootDrops.push({ x, y, type: 'gun', gun, vx: 0, vy: 0, t: 0 });
@@ -259,7 +280,7 @@ function brScatterLoot() {
   }
 }
 function brCheckPlayerKillAI(ai) {
-  if (BR.active && BR.phase === 'fight' && brFighters.includes(ai)) {
+  if (BR.active && BR.phase === 'fight' && brFighters().includes(ai)) {
     brCreditKill(brApi(), ai, 'Top G');
   }
 }
@@ -295,12 +316,12 @@ function brDrawZone() {
 }
 function brDrawFighters() {
   if (!BR.active) return;
-  for (const f of brFighters) {
+  for (const f of brFighters()) {
     if (!f.alive) continue;
     // shadow + body + nameplate + hp bar
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.beginPath(); ctx.ellipse(f.x, f.y + 4, 11, 5, 0, 0, 7); ctx.fill();
-    drawSpriteScaled('enemy', f.x - 28, f.y - 28, 56);
+    drawSpriteScaled(f.cls === 'magnet' ? 'char-magnet' : f.cls === 'dash' ? 'char-dash' : f.cls === 'echo' ? 'char-echo' : 'enemy', f.x - 28, f.y - 28, 56);
     if (f.hitFlash > 0) {
       ctx.globalAlpha = Math.min(1, f.hitFlash * 6);
       ctx.fillStyle = '#fff';
@@ -316,6 +337,40 @@ function brDrawFighters() {
     ctx.fillStyle = '#000a'; ctx.fillRect(f.x - 20, f.y - 33, 40, 4);
     ctx.fillStyle = f.hp / f.maxHp > .4 ? '#6ab04a' : '#d05050';
     ctx.fillRect(f.x - 19, f.y - 32, 38 * Math.max(0, f.hp / f.maxHp), 2);
+  }
+}
+// off-screen enemy indicators: small arrows at the screen edge pointing at
+// living fighters you can't see — no more hunting an invisible "ALIVE 4"
+function brDrawEnemyArrows() {
+  if (!BR.active || BR.phase !== 'fight') return;
+  const cw = canvas.width / scale, ch = canvas.height / scale;
+  const camL = player.x - cw / 2, camT = player.y - ch / 2;
+  const M = 26; // margin from the screen edge
+  for (const f of brFighters()) {
+    if (!f.alive) continue;
+    const sx = f.x - camL, sy = f.y - camT;
+    if (sx > 30 && sx < cw - 30 && sy > 30 && sy < ch - 30) continue; // on-screen
+    // clamp to the screen edge along the direction to the fighter
+    const dx = sx - cw / 2, dy = sy - ch / 2;
+    const ang = Math.atan2(dy, dx);
+    // scale the direction to hit the edge rectangle
+    const ex = (cw / 2 - M) / Math.max(Math.abs(Math.cos(ang)), 1e-6);
+    const ey = (ch / 2 - M) / Math.max(Math.abs(Math.sin(ang)), 1e-6);
+    const r = Math.min(ex, ey);
+    const ax = cw / 2 + Math.cos(ang) * r, ay = ch / 2 + Math.sin(ang) * r;
+    ctx.save();
+    ctx.translate(camL + ax, camT + ay);
+    ctx.rotate(ang);
+    ctx.fillStyle = f.color;
+    ctx.globalAlpha = .85;
+    ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-6, -6); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    // distance label
+    ctx.font = '9px Consolas'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(`${Math.round(Math.hypot(f.x - player.x, f.y - player.y) / TILE)}m`, camL + ax - Math.cos(ang) * 18, camT + ay - Math.sin(ang) * 18 + 3);
+    ctx.textAlign = 'left';
   }
 }
 function brHudUpdate() {
@@ -411,6 +466,10 @@ const player = {
   kickCd: 0, kickAnim: 0, kickDmg: 18,
   comboCount: 0, comboTimer: 0, // chaining jab → kick/J within 0.2s builds a combo
   lastHurt: 0, regenRate: 5,    // HP regen: 5/s after 3s without damage
+  // kill-fueled growth: every NPC kill (bandits, cultists, folk, sledge) grants
+  // XP. Levels add punch damage + max HP so farming the town pre-zone makes
+  // the endgame fight winnable — the whole point of the loot phase.
+  xp: 0, level: 1, xpNext: 3,
 };
 const has = (tree, id) => !!player[tree + 'Skills'][id];
 
@@ -505,14 +564,143 @@ let lootDrops = []; // {x,y,type:'coin'|'gear'|'gun',gear?,gun?,amt,vx,vy,t}
 // rounds run out you're back to fists until you find another mag.
 window.__modStage = 'guns';
 const GUNS = [
-  // burst: shots per trigger pull. Handgun = tight 3-round burst, slight spray.
-  // Uzi = wild 6-round spray in front — easier to miss, but a wall of lead.
-  { id: 'handgun', name: '9mm Handgun', ammo: 12, dmg: 9, rate: 0.55, speed: 520, spread: 0.06, burst: 3, color: '#c0c8d4', len: 7 },
-  { id: 'uzi',     name: 'Uzi',         ammo: 30, dmg: 5,  rate: 0.6,  speed: 560, spread: 0.34, burst: 6, color: '#4a4a55', len: 9 },
+  // chaotic-but-fair loadout: everything full-auto except the pistol's 3-spray
+  { id: 'handgun', name: '9mm Handgun', ammo: 14, dmg: 9,  rate: 0.42, speed: 520, spread: 0.07, burst: 3, color: '#c0c8d4', len: 7 },
+  { id: 'uzi',     name: 'Uzi',         ammo: 36, dmg: 5,  rate: 0.34, speed: 560, spread: 0.30, burst: 8, color: '#4a4a55', len: 9,  auto: true },
+  { id: 'ak47',    name: 'AK-47',       ammo: 10, dmg: 10, rate: 0.5,  speed: 640, spread: 0.12, burst: 10, color: '#7a5a34', len: 13, rifle: true, auto: true },
+  { id: 'm5',      name: 'M5 Carbine',  ammo: 10, dmg: 6,  rate: 0.55, speed: 700, spread: 0.16, burst: 10, color: '#3e4a32', len: 14, rifle: true, auto: true },
+  { id: 'shotgun', name: 'Shotgun',     ammo: 8,  dmg: 4,  rate: 1.0,  speed: 480, spread: 0.42, burst: 5, color: '#6e4a2a', len: 15, rifle: true, shotgun: true },
 ];
 let heldGun = null;     // {gun, ammo} — rounds remaining
 let gunBullets = [];    // {x,y,vx,vy,life,dmg}
 let gunCd = 0;
+
+// ---- grenade launcher: its own spawn economy. One launcher on the map at
+// a time; a fresh one spawns every 5s if none is down, and 5s after pickup.
+const GLgun = { id: 'gl', name: 'Grenade Launcher', ammo: 3, dmg: 55, rate: 0.9, speed: 300, spread: 0.02, burst: 1, color: '#5a6e46', len: 12 };
+let glDrop = null;        // the launcher on the ground {x,y,t}
+let glSpawnT = 0;         // countdown to next spawn
+let heldGL = null;        // {ammo} while the player carries it
+let glBullets = [];       // {x,y,vx,vy,fuse,dmg}
+let glBlasts = [];        // explosion visuals
+function glSpawn() {
+  let tries = 0;
+  while (tries++ < 500) {
+    const tx = 8 + (Math.random() * (MAP_W - 16) | 0), ty = 8 + (Math.random() * (MAP_H - 16) | 0);
+    if (SOLID.has(map[ty * MAP_W + tx])) continue;
+    glDrop = { x: tx * TILE + 16, y: ty * TILE + 16, t: 0 };
+    return;
+  }
+}
+function fireGL() {
+  if (glCdFire > 0 || !heldGL || heldGL.ammo <= 0) return;
+  glCdFire = GLgun.rate;
+  heldGL.ammo--;
+  const f = facingVec();
+  glBullets.push({ x: player.x + f.x * 14, y: player.y - 20 + f.y * 14, vx: f.x * GLgun.speed, vy: f.y * GLgun.speed, fuse: 1.1, dmg: GLgun.dmg });
+  SFX.bolt();
+  trauma = Math.min(1, trauma + .18);
+  if (heldGL.ammo <= 0) { heldGL = null; addFloat(player.x, player.y - 60, 'LAUNCHER EMPTY', '#d05050'); }
+}
+let glCdFire = 0;
+function updateGL(dt) {
+  glCdFire = Math.max(0, glCdFire - dt);
+  // spawn economy: none on the map + none held → respawn every 5s
+  if (!glDrop && !heldGL) {
+    glSpawnT -= dt;
+    if (glSpawnT <= 0) { glSpawn(); glSpawnT = 5; }
+  }
+  // pickup
+  if (glDrop && !heldGL && Math.hypot(glDrop.x - player.x, glDrop.y - player.y) < 26) {
+    heldGL = { ammo: GLgun.ammo };
+    addFloat(player.x, player.y - 64, 'GRENADE LAUNCHER! [F] to fire', '#a0e060');
+    toast('💥 Grenade Launcher! Press F to fire — 3 grenades.');
+    glDrop = null;
+    glSpawnT = 5; // next one respawns 5s from pickup
+  }
+  if (glDrop) glDrop.t += dt;
+  // grenades fly, bounce-free, fuse-timed
+  for (const gr of glBullets) {
+    gr.x += gr.vx * dt; gr.y += gr.vy * dt; gr.fuse -= dt;
+    gr.vx *= (1 - dt * 0.8); gr.vy *= (1 - dt * 0.8); // drag so it arcs down
+    if (solidAt(gr.x, gr.y)) gr.fuse = 0;             // wall hit = detonate
+  }
+  glBullets = glBullets.filter(gr => {
+    if (gr.fuse > 0) return true;
+    // BOOM: radial damage to fighters, hostiles, folk + screenshake
+    glBlasts.push({ x: gr.x, y: gr.y, t: 0 });
+    fxBurst(gr.x, gr.y, { n: 26, color: '#ff9a3a', speed: 240, size: 4, glow: 3, life: .5, grav: 60 });
+    fxFlash(gr.x, gr.y, { r: 60, color: '#ffd980', maxT: .25 });
+    fxRing(gr.x, gr.y, { r0: 10, vr: 700, maxR: 120, width: 8, color: '#ffb84a' });
+    trauma = Math.min(1, trauma + .5);
+    SFX.kick();
+    const R = 95;
+    for (const f of BR.fighters) {
+      if (!f.alive) continue;
+      const d = Math.hypot(f.x - gr.x, f.y - gr.y);
+      if (d < R) {
+        f.hp -= gr.dmg * (1 - d / R); f.hitFlash = .3;
+        addFloat(f.x, f.y - 46, `-${Math.round(gr.dmg * (1 - d / R))}`, '#ff9a3a');
+        if (f.hp <= 0) brCheckPlayerKillAI(f);
+      }
+    }
+    for (const h of hostiles) {
+      if (h.hp <= 0) continue;
+      const d = Math.hypot(h.x - gr.x, h.y - gr.y);
+      if (d < R) { h.hostile = true; h.hp -= gr.dmg * (1 - d / R); h.hitFlash = .3; if (h.hp <= 0) { dropLoot(h.x, h.y - 10, h); spawnCorpse(h.x, h.y - 10, 'folk', '#5a2a2a', h.x - gr.x, h.y - gr.y); gainKillXP('armed'); } }
+    }
+    for (const fo of folk) {
+      if (fo.hp <= 0) continue;
+      const d = Math.hypot(fo.x - gr.x, fo.y - gr.y);
+      if (d < R) { fo.hp = (fo.hp ?? 25) - gr.dmg * (1 - d / R); fo.panic = 8; if (fo.hp <= 0) { spawnCorpse(fo.x, fo.y - 10, 'folk', fo.color || '#8a6a4a', fo.x - gr.x, fo.y - gr.y); gainKillXP('folk'); } }
+    }
+    // player takes splash too — mind the close range
+    const pd = Math.hypot(player.x - gr.x, player.y - gr.y);
+    if (pd < R * 0.7) hurtPlayer(Math.round(14 * (1 - pd / (R * 0.7))), gr.x - player.x, gr.y - player.y);
+    return false;
+  });
+  for (const bl of glBlasts) bl.t += dt;
+  glBlasts = glBlasts.filter(bl => bl.t < .5);
+}
+function drawGL() {
+  // ground launcher: chunky tube with a green glow so it reads special
+  if (glDrop) {
+    const bob = Math.sin(performance.now() / 240 + glDrop.x) * 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(glDrop.x, glDrop.y + 2, 10, 4, 0, 0, 7); ctx.fill();
+    ctx.save();
+    ctx.translate(glDrop.x, glDrop.y - 5 + bob);
+    ctx.rotate(Math.sin(performance.now() / 500 + glDrop.y) * .2 - .3);
+    ctx.fillStyle = '#5a6e46'; ctx.fillRect(-10, -3, 20, 6);      // tube
+    ctx.fillStyle = '#2e3a24'; ctx.fillRect(-10, -3, 20, 2);      // top ridge
+    ctx.fillStyle = '#3e4a32'; ctx.fillRect(-2, 3, 5, 6);         // grip
+    ctx.fillStyle = '#a0e060'; ctx.beginPath(); ctx.arc(10, 0, 2.5, 0, 7); ctx.fill(); // muzzle glow
+    ctx.restore();
+    fxLight(glDrop.x, glDrop.y - 4, 22, '#a0e060', .16);
+  }
+  // grenades in flight: little spinning bombs
+  for (const gr of glBullets) {
+    ctx.save();
+    ctx.translate(gr.x, gr.y);
+    ctx.rotate(performance.now() / 90);
+    ctx.fillStyle = '#3e4a32';
+    ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ff9a3a';
+    ctx.fillRect(-1, -6.5, 2, 3); // fuse spark
+    ctx.restore();
+  }
+  // explosion: expanding fireball + smoke
+  for (const bl of glBlasts) {
+    const p = bl.t / .5;
+    ctx.globalAlpha = 1 - p;
+    ctx.fillStyle = p < .4 ? '#ffd980' : '#ff9a3a';
+    ctx.beginPath(); ctx.arc(bl.x, bl.y, 16 + p * 60, 0, 7); ctx.fill();
+    ctx.globalAlpha = (1 - p) * .5;
+    ctx.fillStyle = '#555';
+    ctx.beginPath(); ctx.arc(bl.x, bl.y - p * 10, 20 + p * 70, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
 function fireGun() {
   const g = heldGun.gun;
   if (gunCd > 0) return;
@@ -562,7 +750,7 @@ function updateGuns(dt) {
         h.hp -= b.dmg; h.hitFlash = .15;
         addFloat(h.x, h.y - 46, `-${Math.round(b.dmg)}`, '#ffe28a');
         b.life = 0;
-        if (h.hp <= 0) { h.cultLoot = false; dropLoot(h.x, h.y - 10, h); spawnCorpse(h.x, h.y - 10, 'folk', '#5a2a2a', h.x - b.x, (h.y - 16) - b.y); }
+        if (h.hp <= 0) { h.cultLoot = false; dropLoot(h.x, h.y - 10, h); spawnCorpse(h.x, h.y - 10, 'folk', '#5a2a2a', h.x - b.x, (h.y - 16) - b.y); gainKillXP(h.hostileBoss || h.armed ? 'boss' : 'armed'); }
         break;
       }
     }
@@ -573,7 +761,7 @@ function updateGuns(dt) {
         f.hp = (f.hp ?? 25) - b.dmg; f.hitFlash = .15; // 2 hits to down a civilian
         addFloat(f.x, f.y - 46, `-${Math.round(b.dmg)}`, '#ffe28a');
         b.life = 0;
-        if (f.hp <= 0) spawnCorpse(f.x, f.y - 10, 'folk', f.color || '#8a6a4a', b.vx, b.vy);
+        if (f.hp <= 0) { spawnCorpse(f.x, f.y - 10, 'folk', f.color || '#8a6a4a', b.vx, b.vy); gainKillXP('folk'); }
         break;
       }
     }
@@ -650,16 +838,49 @@ function updateLoot(dt) {
 function drawLoot() {
   for (const l of lootDrops) {
     const bob = Math.sin(performance.now() / 240 + l.x) * 2;
+    // soft ground shadow under every drop so items sit IN the world
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(l.x, l.y + 2, 7, 3, 0, 0, 7); ctx.fill();
     if (l.type === 'coin') {
+      // spinning coin: a flat ellipse whose width oscillates = 3D flip
+      const flip = Math.abs(Math.sin(performance.now() / 300 + l.y));
       ctx.fillStyle = '#e8c04a';
-      ctx.beginPath(); ctx.ellipse(l.x, l.y - 3 + bob, 4, 5, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff0b0'; ctx.fillRect(l.x - 1.5, l.y - 6 + bob, 1.5, 4);
+      ctx.beginPath(); ctx.ellipse(l.x, l.y - 3 + bob, 2 + flip * 2.5, 5, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff0b0'; ctx.fillRect(l.x - 1 + flip, l.y - 6 + bob, 1.5, 4);
     } else if (l.type === 'gun') {
-      // little pistol silhouette with a soft bounce, no neon box
-      ctx.fillStyle = l.gun.color;
-      ctx.fillRect(l.x - 7, l.y - 4 + bob, 14, 4);
-      ctx.fillRect(l.x - 6, l.y - 1 + bob, 4, 5);
-      ctx.fillStyle = '#2a2a30'; ctx.fillRect(l.x - 5, l.y - 3 + bob, 6, 1.6);
+      const rifle = l.gun.rifle;
+      const L = rifle ? 26 : 16;                            // rifles longer
+      ctx.save();
+      ctx.translate(l.x, l.y - 4 + bob);
+      ctx.rotate(Math.sin(performance.now() / 600 + l.y) * (rifle ? .1 : .15));
+      ctx.fillStyle = l.gun.color;                          // body + barrel
+      ctx.fillRect(-L / 2, -4, L, 4);
+      if (rifle) {
+        // curved mag + wooden/long stock for the rifle look
+        ctx.fillStyle = '#23232a';
+        ctx.save(); ctx.translate(0, 0); ctx.rotate(.35); ctx.fillRect(-2, 0, 4, 9); ctx.restore(); // mag
+        ctx.fillStyle = l.gun.color;
+        ctx.fillRect(-L / 2 - 5, -3, 5, 3);                 // stock
+        ctx.fillStyle = '#1d2616';
+        ctx.fillRect(L / 2 - 3, -3, 3, 2);                  // front sight
+        if (l.gun.shotgun) {
+          // double barrel: second tube + pump grip
+          ctx.fillStyle = '#4a4a55';
+          ctx.fillRect(-L / 2, -7, L - 4, 2.5);
+          ctx.fillStyle = '#6e4a2a';
+          ctx.fillRect(2, 0, 6, 3);                          // pump
+        }
+      } else {
+        ctx.fillStyle = '#23232a';                          // grip
+        ctx.fillRect(-1, 0, 4, 7);
+        ctx.strokeStyle = '#23232a'; ctx.lineWidth = 1.6;   // trigger guard
+        ctx.beginPath(); ctx.arc(-1.5, 2, 3, 0, Math.PI * .9); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.4)';              // top highlight
+      ctx.fillRect(-L / 2, -4, L, 1.2);
+      ctx.restore();
+      // faint steel glint so guns read as valuable — rifles shine more
+      fxLight(l.x, l.y - 4, rifle ? 20 : 14, '#aebcd8', rifle ? .14 : .10);
     } else {
       const g = l.gear;
       ctx.save();
@@ -795,6 +1016,27 @@ let hookCd = 0;
 let trauma = 0;
 
 // spawn a kill animation when something dies (dir = knockback direction)
+// ================= KILL GROWTH =================
+// XP from NPC kills (NOT the BR bots — those are the actual match). Each level:
+// +3 punch damage, +10 max HP (healed by the same amount), +0.5/s regen.
+function gainKillXP(kind) {
+  const xp = kind === 'boss' ? 3 : kind === 'armed' ? 2 : 1;
+  player.xp += xp;
+  while (player.xp >= player.xpNext) {
+    player.xp -= player.xpNext;
+    player.level++;
+    player.xpNext = Math.round(player.xpNext * 1.5);
+    player.punchDmg += 3;
+    player.kickDmg += 5;
+    player.maxHp += 10; player.hp = Math.min(player.maxHp, player.hp + 10);
+    player.regenRate += 0.5;
+    fxBurst(player.x, player.y - 30, { n: 24, color: '#8be26a', speed: 180, glow: 3, life: .7, grav: -60 });
+    fxRing(player.x, player.y - 20, { r0: 8, vr: 420, maxR: 90, width: 5, color: '#8be26a' });
+    addFloat(player.x, player.y - 72, `⭐ LEVEL ${player.level}! +dmg +hp`, '#8be26a');
+    SFX.quest();
+  }
+}
+
 function spawnCorpse(x, y, kind, color, dx, dy) {
   const d = Math.hypot(dx, dy) || 1;
   corpses.push({
@@ -952,6 +1194,7 @@ function updateUI() {
     `<div class="bar lp"><i style="width:${lpPct}%"></i><span>✦ Light ${player.lightPts}</span></div>` +
     `<div class="bar dm"><i style="width:${dmPct}%"></i><span>◈ Dark Matter ${Math.floor(player.darkPts)}</span></div>` +
     `<div>💰 ${player.coins} coin</div>` +
+    (BR.active ? `<div style="color:#8be26a; font-weight:bold">⭐ LVL ${player.level} · XP ${player.xp}/${player.xpNext} — kills make you stronger</div>` : '') +
     combo +
     (heldGun ? `<div style="color:#ffe28a; font-weight:bold">🔫 ${heldGun.gun.name} · ${heldGun.ammo} rds</div>` : '') +
     (BR.active ? '' : `<div style="color:#c9862b; font-size:12px">Searching for: Top T</div>`) +
@@ -1028,10 +1271,16 @@ window.__modStage = 'keydown';
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (!started) {
+    // on the start screen: 1/2/3 or ←/→ pick the fighter — swallowed so the
+    // game keys don't fire
+    if (['1', '2', '3', 'arrowleft', 'arrowright'].includes(k) && window.__charSelectKey) {
+      if (window.__charSelectKey(k)) { e.preventDefault(); return; }
+    }
     if (k === 'enter') {
       started = true; document.getElementById('intro').style.display = 'none';
       brStartRoyale();
-      startGameMusic(); // menu track stops, shuffled game tracks take over
+      startGameMusic(); // menu track stops, shuffled game tracks take over (lowered volume)
+      document.body.classList.add('playing');
     }
     return;
   }
@@ -1105,12 +1354,13 @@ addEventListener('keydown', e => {
     else if (n) tryInteract();
   }
   if (k === ' ') { e.preventDefault(); doPunch(); }
- if (k === 'f') { e.preventDefault(); if (heldGun) fireGun(); } // fire held gun
+  // F is the only fire button: grenade launcher > held gun > special skill
+  if (k === 'f') { e.preventDefault(); if (heldGL) fireGL(); else if (heldGun) fireGun(); else doSpecial(); }
  // TESTING helpers: T drops a rival fighter beside you (works even in grace),
  // Y downs the nearest one. Remove before hosting if you like.
  if (k === 't' && BR.active) { e.preventDefault(); window.__brTest(1); qtoast('🧪 TEST fighter spawned beside you (fight phase forced)', 'ambush'); }
  if (k === 'y' && BR.active) { e.preventDefault(); window.__brHurt(0, 999); }
- // music: N toggles the SoundCloud widget, Shift+N skips to the next track
+ if (k === 'v') { hook ? releaseHook() : fireHook(); }   // grapple hook (moved off G)
  if (k === 'n' && e.shiftKey) {
    e.preventDefault();
    document.getElementById('musicSkip').click(); // next track
@@ -1120,8 +1370,8 @@ addEventListener('keydown', e => {
  }
   if (k === 'r') doKick();
   if (k === 'j') doJojo();
-  if (k === 'f') doSpecial();
-  if (k === 'h') { hook ? releaseHook() : fireHook(); }
+  if (k === 'g') { e.preventDefault(); doCharAbility(); }     // G: fighter ability (echo/magnet/dash) — the ONLY ability of your pick
+  if (k === 'h') { e.preventDefault(); doCharAbility(); }   // H also works
   if (k === 'k') {
     const n = nearestNPC();
     if (n) openDialog(n, 'skills');
@@ -1135,6 +1385,8 @@ addEventListener('keydown', e => {
   if (k === 'm' && !e.shiftKey) { toggleMusic(); }
   if (k === 'r' && BR.active && BR.phase === 'lost') { brStartRoyale(); }
   if (k === 'n' && e.shiftKey) { nextTrack(); }
+  if (k === '+' || k === '=') { volumeUp(); }
+  if (k === '-') { volumeDown(); }
   if (k === 'q') {
     const qs = Object.entries(player.quests).filter(([, v]) => !v.done);
     if (qs.length) toast('Quests: ' + qs.map(([, v]) => NPCS.find(n => n.id === v.npc).quest.title).join(' | '));
@@ -1655,7 +1907,7 @@ function jojoTick(dt) {
 
 function doKick() {
   if (player.kickCd > 0) return;
-  player.kickCd = .8; player.kickAnim = .45;
+  player.kickCd = .95; player.kickAnim = .65;
   SFX.kick();
   // COMBO: jab → kick within 0.2s = combo x1.5 damage + bigger launch
   const comboing = player.comboTimer > 0;
@@ -1758,7 +2010,7 @@ function strikeBRFighters(dmg, fv, range, radius) {
   if (!BR.active || BR.phase !== 'fight') return 0;
   const fx = player.x + fv.x * range, fy = player.y - 20 + fv.y * range;
   let hitAny = false;
-  for (const f of brFighters) {
+  for (const f of brFighters()) {
     if (!f.alive) continue;
     if (Math.hypot(f.x - fx, (f.y - 16) - fy) < radius) {
       f.hp -= dmg; f.hitFlash = .25;
@@ -1851,9 +2103,9 @@ function strikeTargets(dmg, fv, range, radius) {
       fxRing(h.x, h.y - 14, { r0: 4, vr: 280, maxR: 38, width: 3, color: '#ffd980', squash: .55 });
       if (h.hp <= 0 && h === sledge) {
         sledgeDefeated = true; sledge.hostile = false;
-        for (const g of goons) g.hostile = false;
         spawnCorpse(sledge.x, sledge.y - 16, 'folk', '#5a2a2a', fx - player.x, (sledge.y - 20) - fy);
         burst(sledge.x, sledge.y - 30, '#d05050');
+        gainKillXP('boss');
         qtoast('Sledge goes down! The square is free. Sheriff Boone will want to talk.', 'quest');
       } else if (h.hp <= 0 && !sledgeDefeated && h !== sledge) {
         // goon or bandit death: loot + corpse
@@ -1863,6 +2115,7 @@ function strikeTargets(dmg, fv, range, radius) {
           if (h.dm) player.darkPts += h.dm;
           SFX.dmPickup();
           spawnCorpse(h.x, h.y - 10, 'folk', '#4a4448', fx - player.x, (h.y - 20) - fy);
+          gainKillXP('armed');
         }
       }
     }
@@ -1903,12 +2156,88 @@ function strikeTargets(dmg, fv, range, radius) {
 function defeatAsh() {
   if (ashDefeated) return;
   ashDefeated = true; ash.hostile = false;
+  gainKillXP('boss');
   for (const c of cultists) { c.hostile = false; c.stunned = 3; }
   burst(ash.x, ash.y - 40, '#c05a8a');
   burst(ash.x, ash.y - 40, '#ffe28a');
   trauma = 1;
   qtoast('Father Ash crumbles. "We only ever... gave..." The compound falls silent. Top T is at the altar.', 'nova');
 }
+
+// ================= FIGHTER ABILITIES (chosen on the start screen) =================
+// echo: rewind 1s of movement · magnet: pull ground loot to you · dash: 1s sprint
+// each on its own cooldown; [H] triggers the chosen one in-game
+window.__selectedChar = localStorage.getItem('rusthaven_char') || 'echo';
+// character select wiring: click on the cards, or 1/2/3 / ←→ on the start screen
+let charSel = window.__selectedChar;
+function applyCharSel() {
+  document.querySelectorAll('.charcard').forEach(c => c.classList.toggle('sel', c.dataset.char === charSel));
+  window.__selectedChar = charSel;
+  localStorage.setItem('rusthaven_char', charSel);
+}
+function charSelectKey(key) {
+  const order = ['echo', 'magnet', 'dash'];
+  const i = order.indexOf(charSel);
+  if (key === '1') charSel = 'echo';
+  else if (key === '2') charSel = 'magnet';
+  else if (key === '3') charSel = 'dash';
+  else if (key === 'arrowleft') charSel = order[(i + 2) % 3];
+  else if (key === 'arrowright') charSel = order[(i + 1) % 3];
+  else return false;
+  applyCharSel();
+  return true;
+}
+window.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.charcard').forEach(c => c.onclick = () => { charSel = c.dataset.char; applyCharSel(); });
+  applyCharSel();
+});
+window.__charSelectKey = charSelectKey;   // used by the start-screen keydown branch
+let echoTrail = [];       // ring buffer of {x,y,t} for the rewind
+let charCd = 0;           // ability cooldown
+let dashT = 0;            // remaining dash time
+
+export function charAbilityUpdate(dt) {
+  charCd = Math.max(0, charCd - dt);
+  dashT = Math.max(0, dashT - dt);
+  echoTrail.push({ x: player.x, y: player.y, t: performance.now() });
+  while (echoTrail.length && performance.now() - echoTrail[0].t > 1700) echoTrail.shift();
+}
+
+function doCharAbility() {
+  // the ONE ability of the chosen fighter — nothing else. read BOTH sources
+  // (charSel is the module truth; __selectedChar is the persisted pick) —
+  // they can drift in edge cases, prefer whichever is a real fighter
+  const valid = ['echo', 'magnet', 'dash'];
+  const ch = valid.includes(charSel) ? charSel : (valid.includes(window.__selectedChar) ? window.__selectedChar : 'echo');
+  if (ch === 'echo') {
+    if (charCd > 0) { addFloat(player.x, player.y - 60, `not ready (${Math.ceil(charCd)}s)`, '#d05050'); return; }
+    // rewind: find the trail point ~1.6s ago
+    const target = echoTrail.find(p => performance.now() - p.t >= 1550);
+    if (target) {
+      fxBurst(player.x, player.y - 20, { n: 14, color: '#8be2e0', speed: 140, glow: 2.5, life: .4 });
+      player.x = target.x; player.y = target.y;
+      fxBurst(player.x, player.y - 20, { n: 14, color: '#8be2e0', speed: 140, glow: 2.5, life: .4 });
+      addFloat(player.x, player.y - 60, '⏪ REWIND', '#8be2e0');
+      SFX.bolt();
+      charCd = 2;                                   // 2s cooldown
+    } else addFloat(player.x, player.y - 60, 'no trail yet', '#bfb4a0');
+  } else if (ch === 'magnet') {
+    // MAGNET = the GRAPPLE HOOK. G fires/releases the hook exactly like the
+    // original mechanic — pull yourself to ledges/props, grab loot with it.
+    // No cooldown: the hook IS his specialty. (Other fighters get it on V.)
+    hook ? releaseHook() : fireHook();
+  } else if (ch === 'dash') {
+    if (charCd > 0) { addFloat(player.x, player.y - 60, `not ready (${Math.ceil(charCd)}s)`, '#d05050'); return; }
+    // sprint burst: 0.6s at 3x speed + dust trail — short, punchy, 2s cd
+    dashT = 0.6;
+    fxBurst(player.x, player.y - 20, { n: 12, color: '#ffe28a', speed: 100, life: .3 });
+    addFloat(player.x, player.y - 60, '💨 SPRINT!', '#ffe28a');
+    SFX.bolt();
+    charCd = 3;                                      // 3s cooldown (was 2 — too OP)
+  }
+}
+window.__dashT = () => dashT;
+window.__doCharAbility = doCharAbility;
 
 function doSpecial() {
   if (player.specialCd > 0) { toast('Special not ready yet.'); return; }
@@ -1968,6 +2297,25 @@ function solidAt(px, py) {
 function moveEntity(e, dx, dy, h2) {
   const h = h2 ?? e.h2 ?? e.h;
   const top = e.y - h + 4, foot = e.y - 4;
+  // ANTI-STUCK: if somehow inside a solid tile (spawn overlap, zone push,
+  // teleported into a prop), slide out toward the nearest free tile first —
+  // otherwise every axis test fails and the entity is stuck forever
+  if (solidAt(e.x - e.w / 2, foot) || solidAt(e.x + e.w / 2, foot) ||
+      solidAt(e.x - e.w / 2, top) || solidAt(e.x + e.w / 2, top)) {
+    // spiral search for the nearest walkable spot
+    let freed = false;
+    outer:
+    for (let r = 6; r <= 48; r += 6) {
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+        const nx = e.x + Math.cos(a) * r, ny = e.y + Math.sin(a) * r;
+        if (!solidAt(nx - e.w / 2, ny - 4) && !solidAt(nx + e.w / 2, ny - 4) &&
+            !solidAt(nx - e.w / 2, ny - h + 4) && !solidAt(nx + e.w / 2, ny - h + 4)) {
+          e.x = nx; e.y = ny; freed = true; break outer;
+        }
+      }
+    }
+    if (freed) return; // pushed out this frame, skip normal movement
+  }
   const testX = e.x + dx;
   if (!solidAt(testX - e.w / 2, foot) && !solidAt(testX + e.w / 2, foot) &&
       !solidAt(testX - e.w / 2, top) && !solidAt(testX + e.w / 2, top)) e.x = testX;
@@ -2124,7 +2472,12 @@ function update(dt) {
   else if (dy > 0) player.facing = 'down'; else if (dy < 0) player.facing = 'up';
   player.moving = !!(dx || dy);
   if (player.moving) player.walkT = (player.walkT || 0) + dt; else player.walkT = 0;
-  moveEntity(player, dx * player.speed * dt, dy * player.speed * dt);
+  // DASH ability: 3x speed while the burst lasts + dust behind
+  const spMult = (window.__selectedChar === 'dash' && dashT > 0 && player.moving) ? 3 : 1;
+  if (spMult > 1 && Math.random() < 0.7) {
+    fxBurst(player.x - dx * 12, player.y - 6, { n: 2, color: '#ffe28a', speed: 40, size: 2, life: .3 });
+  }
+  moveEntity(player, dx * player.speed * spMult * dt, dy * player.speed * spMult * dt);
 
   // fire damage: standing in a campfire tile burns 5 HP/s
   {
@@ -2501,6 +2854,7 @@ function update(dt) {
   updateCorpses(dt);
   updateLoot(dt);
   updateGuns(dt);
+  updateGL(dt);
   hookTick(dt);
   fxUpdate(dt);
 
@@ -2516,6 +2870,12 @@ function update(dt) {
     brUpdate(dt, brApi());
     brZoneHurtPlayer(dt);
     brHudUpdate();
+  }
+  if (started) charAbilityUpdate(dt);
+  // AUTO-FIRE: holding F keeps firing the held weapon (all guns full-auto now)
+  if (started && keys['f']) {
+    if (heldGL) fireGL();
+    else if (heldGun) fireGun();
   }
 }
 
@@ -2558,6 +2918,17 @@ function ensureTerrainBake() {
     g.fillRect(X + ((hsh >> 16) % 24) + 3, Y + ((hsh >> 3) % 22) + 6, 2, 2);
     g.fillStyle = 'rgba(255,255,255,0.05)';
     g.fillRect(X + ((hsh >> 5) % 24) + 4, Y + ((hsh >> 11) % 22) + 3, 2, 2);
+    if (t === T.FLOWER) {
+      // little blossom cluster on grass — NOT a solid colored square
+      const fl = (hsh & 1) ? '#d87898' : '#e8d06a';
+      for (let i = 0; i < 3; i++) {
+        const px = X + 4 + ((hsh >> (i * 5)) % 22), py = Y + 4 + ((hsh >> (i * 7 + 3)) % 22);
+        g.fillStyle = fl;
+        g.beginPath(); g.arc(px, py, 1.6, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.7)';
+        g.fillRect(px - 0.5, py - 0.5, 1, 1); // petal sparkle
+      }
+    }
     if (t === 2 || t === 4 || t === 13) {
       g.fillStyle = 'rgba(0,0,0,0.045)';
       g.beginPath(); g.moveTo(X, Y + TILE); g.lineTo(X + TILE, Y); g.lineTo(X + TILE, Y + TILE); g.fill();
@@ -2565,6 +2936,86 @@ function ensureTerrainBake() {
       g.fillRect(X + (hsh % 20) + 4, Y + ((hsh >> 6) % 20) + 4, 1.6, 4);
       g.fillRect(X + ((hsh >> 12) % 20) + 4, Y + ((hsh >> 18) % 20) + 4, 1.6, 3);
     }
+  }
+  // draw actual visible props on every SOLID tile so barriers are never
+  // invisible — rocks as boulders, fences as posts, rubble as debris
+  for (let ty = 0; ty < MAP_H; ty++) for (let tx = 0; tx < MAP_W; tx++) {
+    const tt = map[ty * MAP_W + tx];
+    if (!SOLID.has(tt)) continue;
+    const X = tx * TILE, Y = ty * TILE;
+    const cx2 = X + TILE / 2, cy2 = Y + TILE / 2;
+    if (tt === T.ROCK) {
+      // boulder: shaded gray blob with a highlight — clearly an obstacle
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.beginPath(); g.ellipse(cx2, Y + TILE - 4, 13, 5, 0, 0, 7); g.fill();
+      g.fillStyle = '#8d8478';
+      g.beginPath(); g.ellipse(cx2, cy2, 14, 11, 0, 0, 7); g.fill();
+      g.fillStyle = '#a29a8c';
+      g.beginPath(); g.ellipse(cx2 - 3, cy2 - 3, 8, 6, 0, 0, 7); g.fill();
+      g.strokeStyle = '#3a342c'; g.lineWidth = 1.5;
+      g.beginPath(); g.ellipse(cx2, cy2, 14, 11, 0, 0, 7); g.stroke();
+    } else if (tt === T.FENCE) {
+      // fence posts + rails: thin but obviously blocking
+      g.fillStyle = '#6e5640';
+      g.fillRect(cx2 - 2.5, Y + 4, 5, TILE - 8);           // post
+      g.fillRect(X, cy2 - 1.5, TILE, 3);                    // rail
+      g.fillStyle = '#574331';
+      g.fillRect(cx2 - 2.5, Y + 4, 5, 3);                   // post cap
+      g.strokeStyle = '#3a2e22'; g.lineWidth = 1;
+      g.strokeRect(cx2 - 2.5, Y + 4, 5, TILE - 8);
+    } else if (tt === T.RUBBLE) {
+      // debris pile: several small stones — visually cluttered = blocked
+      g.fillStyle = 'rgba(0,0,0,0.18)';
+      g.beginPath(); g.ellipse(cx2, Y + TILE - 3, 12, 4, 0, 0, 7); g.fill();
+      const stones = [[-6, 2, 5], [3, -2, 6], [-1, 6, 4], [7, 5, 3.5]];
+      for (const [ox2, oy2, r2] of stones) {
+        g.fillStyle = '#948a7a';
+        g.beginPath(); g.arc(cx2 + ox2, cy2 + oy2, r2, 0, 7); g.fill();
+        g.fillStyle = '#a89e8e';
+        g.beginPath(); g.arc(cx2 + ox2 - 1, cy2 + oy2 - 1.5, r2 * 0.55, 0, 7); g.fill();
+      }
+    } else if (tt === T.CACTUS) {
+      // saguaro: green column with arms
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.beginPath(); g.ellipse(cx2, Y + TILE - 3, 10, 4, 0, 0, 7); g.fill();
+      g.fillStyle = '#4f7034';
+      g.fillRect(cx2 - 3, Y + 8, 6, TILE - 12);
+      g.fillRect(cx2 - 10, Y + 14, 7, 4); g.fillRect(cx2 - 10, Y + 10, 4, 8);
+      g.fillRect(cx2 + 3, Y + 18, 7, 4); g.fillRect(cx2 + 6, Y + 12, 4, 10);
+      g.fillStyle = '#628a44'; g.fillRect(cx2 - 2, Y + 8, 2, TILE - 12);
+    } else if (tt === T.TENT) {
+      // canvas tent: triangle with a dark entrance
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.beginPath(); g.ellipse(cx2, Y + TILE - 3, 14, 4, 0, 0, 7); g.fill();
+      g.fillStyle = '#6a5a7a';
+      g.beginPath(); g.moveTo(X + 2, Y + TILE - 4); g.lineTo(cx2, Y + 6); g.lineTo(X + TILE - 2, Y + TILE - 4); g.closePath(); g.fill();
+      g.fillStyle = '#4f4460';
+      g.beginPath(); g.moveTo(cx2 - 5, Y + TILE - 4); g.lineTo(cx2, Y + TILE - 14); g.lineTo(cx2 + 5, Y + TILE - 4); g.closePath(); g.fill();
+      g.strokeStyle = '#2e2838'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(X + 2, Y + TILE - 4); g.lineTo(cx2, Y + 6); g.lineTo(X + TILE - 2, Y + TILE - 4); g.stroke();
+    } else if (tt === T.PINE || tt === T.TREE || tt === T.DEEPTREE) {
+      // pine: layered green triangles — much more visible than a flat tile
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.beginPath(); g.ellipse(cx2, Y + TILE - 2, 11, 4, 0, 0, 7); g.fill();
+      g.fillStyle = '#5a4632'; g.fillRect(cx2 - 2.5, Y + TILE - 10, 5, 9);
+      for (let li = 0; li < 3; li++) {
+        const ly = Y + 2 + li * 7, lw = 14 - li * 3.5;
+        g.fillStyle = li === 0 ? '#3d4a24' : li === 1 ? '#48582c' : '#556836';
+        g.beginPath(); g.moveTo(cx2 - lw, ly + 9); g.lineTo(cx2, ly); g.lineTo(cx2 + lw, ly + 9); g.closePath(); g.fill();
+      }
+    } else if (tt === T.BUSH) {
+      g.fillStyle = 'rgba(0,0,0,0.16)';
+      g.beginPath(); g.ellipse(cx2, Y + TILE - 3, 11, 4, 0, 0, 7); g.fill();
+      for (const [ox2, oy2, r2] of [[-4, 1, 6], [4, 0, 5.5], [0, -3, 6.5]]) {
+        g.fillStyle = '#66753c';
+        g.beginPath(); g.arc(cx2 + ox2, cy2 + oy2, r2, 0, 7); g.fill();
+      }
+      g.fillStyle = '#77874a';
+      for (const [ox2, oy2] of [[-5, -2], [2, -5], [6, 1]]) { g.beginPath(); g.arc(cx2 + ox2, cy2 + oy2, 2, 0, 7); g.fill(); }
+    }
+    // subtle outline for every solid tile so the boundary is always readable
+    g.strokeStyle = 'rgba(30,20,10,0.35)'; g.lineWidth = 1.5;
+    g.strokeRect(X + 0.75, Y + 0.75, TILE - 1.5, TILE - 1.5);
   }
 }
 
@@ -2588,27 +3039,85 @@ function draw() {
   // buildings
   for (const b of buildings) {
     const bx = b.x * TILE, by = b.y * TILE, bw = b.w * TILE, bh = b.h * TILE;
+    const ROOF_H = bh * 0.5;                       // roof occupies the top half
     // ground shadow to the south-east (sun from north-west)
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.fillRect(bx + 6, by + bh - 2, bw, 6);
-    ctx.fillRect(bx + bw - 2, by + 8, 6, bh);
-    // walls with top-light / bottom-shade gradient
-    ctx.fillStyle = b.wall; ctx.fillRect(bx, by, bw, bh);
-    ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(bx, by + bh * 0.55, bw, bh * 0.45);
-    // roof: base + two-tone ridge shading for depth
-    ctx.fillStyle = b.roof; ctx.fillRect(bx, by, bw, bh * 0.55);
-    ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(bx, by, bw, bh * 0.18);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(bx, by + bh * 0.55 - 8, bw, 8);
-    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-    for (let i = 1; i < b.w; i++) { ctx.beginPath(); ctx.moveTo(bx + i * TILE, by); ctx.lineTo(bx + i * TILE, by + bh * 0.55); ctx.stroke(); }
-    ctx.fillStyle = 'rgba(0,0,0,0.10)'; ctx.fillRect(bx, by + bh - 8, bw, 8);
-    ctx.fillStyle = P.outline; ctx.fillRect(bx + 4, by + bh * 0.55 + 2, bw - 8, 18);
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(bx + 8, by + bh - 3, bw, 7);
+    ctx.fillRect(bx + bw - 3, by + 10, 7, bh);
+    // ---- WALL: warm plaster with vertical siding shading + foundation ----
+    const wallG = ctx.createLinearGradient(bx, by + ROOF_H, bx, by + bh);
+    wallG.addColorStop(0, shade(b.wall, 14));
+    wallG.addColorStop(1, shade(b.wall, -18));
+    ctx.fillStyle = wallG;
+    ctx.fillRect(bx, by + ROOF_H, bw, bh - ROOF_H);
+    // siding seams every tile-ish
+    ctx.strokeStyle = 'rgba(0,0,0,0.09)'; ctx.lineWidth = 1;
+    for (let i = 1; i < b.w * 2; i++) {
+      const sx = bx + i * (bw / (b.w * 2));
+      ctx.beginPath(); ctx.moveTo(sx, by + ROOF_H + 4); ctx.lineTo(sx, by + bh - 4); ctx.stroke();
+    }
+    // stone foundation strip
+    ctx.fillStyle = 'rgba(60,50,40,0.35)';
+    ctx.fillRect(bx, by + bh - 10, bw, 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(bx, by + bh - 10, bw, 2);
+    // ---- ROOF: overhanging eaves, ridge highlight, two-tone shingles ----
+    const EAVE = 6; // roof pokes out past the walls
+    ctx.fillStyle = b.roof;
+    ctx.fillRect(bx - EAVE, by - EAVE, bw + EAVE * 2, ROOF_H + EAVE);
+    // shingle rows
+    for (let ry = by - EAVE + 8; ry < by + ROOF_H; ry += 9) {
+      ctx.fillStyle = 'rgba(0,0,0,0.13)';
+      ctx.fillRect(bx - EAVE, ry, bw + EAVE * 2, 2.5);
+    }
+    // ridge highlight along the top
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(bx - EAVE, by - EAVE, bw + EAVE * 2, 5);
+    // eave shadow line on the wall
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(bx, by + ROOF_H, bw, 7);
+    // roof edge outline
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
+    ctx.strokeRect(bx - EAVE + 1, by - EAVE + 1, bw + EAVE * 2 - 2, ROOF_H + EAVE - 2);
+    // ---- DOOR: wooden with frame, step and handle — always at b.door ----
+    const dx = b.door[0] * TILE, dy = (b.y + b.h - 1) * TILE;
+    ctx.fillStyle = '#3e2c1c';
+    ctx.fillRect(dx + 6, dy + 8, TILE - 12, TILE - 8);
+    ctx.fillStyle = '#5c4128';
+    ctx.fillRect(dx + 9, dy + 11, TILE - 18, TILE - 14);
+    ctx.fillStyle = '#e8c04a';
+    ctx.fillRect(dx + TILE - 16, dy + TILE / 2, 2.5, 2.5);          // handle
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(dx + 4, dy + TILE - 2, TILE - 8, 3);               // step
+    // ---- WINDOWS on the wall row: lit glow, frame, cross muntin ----
+    for (let wx = b.x + 1; wx < b.x + b.w - 1; wx++) {
+      const isDoorCol = (wx === b.door[0]);
+      if ((wx - b.x) % 2 !== 0 || isDoorCol) continue;              // every other tile, skip door
+      const px2 = wx * TILE + 6, py2 = by + ROOF_H + 16;
+      ctx.fillStyle = '#2b2620';
+      ctx.fillRect(px2 - 2, py2 - 2, TILE - 8, TILE - 20);          // frame
+      ctx.fillStyle = P.glass;
+      ctx.fillRect(px2, py2, TILE - 12, TILE - 24);                 // pane
+      ctx.fillStyle = 'rgba(255,240,180,0.35)';                     // warm interior glow
+      ctx.fillRect(px2 + 1, py2 + 1, TILE - 14, (TILE - 24) / 2);
+      ctx.strokeStyle = '#2b2620'; ctx.lineWidth = 1.5;             // cross muntin
+      ctx.beginPath();
+      ctx.moveTo(px2 + (TILE - 12) / 2, py2); ctx.lineTo(px2 + (TILE - 12) / 2, py2 + TILE - 24);
+      ctx.moveTo(px2, py2 + (TILE - 24) / 2); ctx.lineTo(px2 + TILE - 12, py2 + (TILE - 24) / 2);
+      ctx.stroke();
+    }
+    // ---- SIGN BOARD: dark plaque with the label, warm text ----
+    const sw = Math.min(bw - 30, 200);
+    const sx2 = bx + bw / 2 - sw / 2, sy2 = by + ROOF_H + 2;
+    ctx.fillStyle = 'rgba(30,22,14,0.88)';
+    ctx.fillRect(sx2, sy2, sw, 20);
+    ctx.strokeStyle = '#5a4630'; ctx.lineWidth = 2;
+    ctx.strokeRect(sx2 + 1, sy2 + 1, sw - 2, 18);
     ctx.fillStyle = b.label === 'THE RUSTY NAIL BAR' ? P.neon : '#e8d9b8';
     ctx.font = 'bold 11px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(b.label, bx + bw / 2, by + bh * 0.55 + 16, bw - 16);
+    ctx.fillText(b.label, bx + bw / 2, sy2 + 14, sw - 10);
     ctx.textAlign = 'left';
-    ctx.strokeStyle = P.outline; ctx.lineWidth = 2; ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
   }
 
   drawAmbientBack();
@@ -2624,6 +3133,7 @@ function draw() {
 
   drawCorpses();
   drawLoot();
+  drawGL();
   // gun bullets: bright tracers
   for (const b of gunBullets) {
     ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 2.5;
@@ -2634,6 +3144,7 @@ function draw() {
     ctx.globalCompositeOperation = 'source-over';
   }
   brDrawFighters();
+  brDrawEnemyArrows();
   brDrawZone();
   drawHook();
   fxDrawWorld();
@@ -2849,62 +3360,90 @@ window.__modStage = 'mid-draw';
         }
         ctx.globalAlpha = 1; ctx.lineWidth = 1;
       }
-      // ROUNDHOUSE v2: readable 3-phase kick — chamber, SNAP, follow-through.
-      // The body braces (crouch + lean back), the leg fires as one straight
-      // line to the target side, with a heavy trail and ground dust.
+      // ROUNDHOUSE v4 — the Ryu spin with real frame poses:
+      // F1 wind-up crouch (body coils) → F2 knee driven up high through the
+      // turn (body edge-on, back turned) → F3 leg snaps out horizontal at
+      // head height while the body comes around → F4 follow-through landing.
+      // The body pivots via horizontal squash (cos curve = a believable 360).
       if (player.kickAnim > 0) {
-        const kp = 1 - player.kickAnim / .45;                    // 0→1
-        const fsign = (player.facing === 'left') ? -1 : (player.facing === 'right' ? 1 : (player.facing === 'up' ? 0 : 0));
+        const kp = 1 - player.kickAnim / .65;                     // 0→1 (6 frames total now)
         const fv2 = facingVec();
-        // phase timings: 0-0.3 chamber (crouch), 0.3-0.55 snap (fast), 0.55-1 hold+recover
-        const chamber = Math.min(1, kp / 0.3);
-        const snap = Math.max(0, Math.min(1, (kp - 0.3) / 0.25));
-        const hold = Math.max(0, (kp - 0.55) / 0.45);
-        // body: crouch + lean AWAY from the kick (counterbalance), pivot at hips
-        const crouch = Math.sin(chamber * Math.PI) * 4 + (1 - hold) * 2;
-        const leanBack = (fv2.x * -0.18 + fv2.y * 0) * snap * (1 - hold * 0.7);
-        ctx.translate(player.x, player.y - 14);
-        ctx.rotate(leanBack * (fv2.x === 0 ? 0.5 : 1));
-        ctx.translate(-player.x, -(player.y - 14));
-        ctx.translate(fv2.x * -leanBack * 6, crouch);
+        // phases: 0-0.18 coil, 0.18-0.42 spin (knee driven up),
+        // 0.42-0.58 snap (leg whips out), 0.58-0.8 hold, 0.8-1 settle/recover
+        const coil = Math.min(1, kp / 0.18);
+        const spin = Math.max(0, Math.min(1, (kp - 0.18) / 0.24));
+        const snap = Math.max(0, Math.min(1, (kp - 0.42) / 0.16));
+        const hold = Math.max(0, Math.min(1, (kp - 0.58) / 0.22));
+        const settle = Math.max(0, (kp - 0.8) / 0.2);
+        const crouch = Math.sin(coil * Math.PI) * 6 * (1 - spin * 0.8) - hold * 2 - settle * 3;
+        const spinSquash = Math.abs(Math.cos(spin * Math.PI));
+        const turning = spin > 0.02 && spin < 0.98;
+        if (turning && Math.random() < 0.6) {
+          ctx.fillStyle = 'rgba(160,138,95,0.55)';
+          ctx.beginPath(); ctx.arc(player.x - fv2.x * 8 + (Math.random() - .5) * 12, player.y - Math.random() * 4, 2 + Math.random() * 2.5, 0, 7); ctx.fill();
+        }
+        ctx.translate(player.x, player.y - 10);
+        ctx.scale(Math.max(0.15, spinSquash), 1);
+        ctx.translate(-(player.x), -(player.y - 10));
+        ctx.translate(0, crouch);
       }
       drawSprite(spriteFor('player', player.facing, player.moving && player.kickAnim <= 0, player.walkT), player.x - SPR / 2 + pox, player.y - SPR + 8 + poy - pbob, SPR);
       if (player.kickAnim > 0) {
-        const kp = 1 - player.kickAnim / .45;
+        const kp = 1 - player.kickAnim / .65;
         const fvw = facingVec();
-        // inside the mirrored (facing-left) context, x is inverted — un-mirror it
         const fv = flip ? { x: -fvw.x, y: fvw.y } : fvw;
-        const chamber = Math.min(1, kp / 0.3);
-        const snap = Math.max(0, Math.min(1, (kp - 0.3) / 0.25));
-        const hold = Math.max(0, (kp - 0.55) / 0.45);
-        const rec = Math.max(0, (kp - 0.8) / 0.2);              // retract 80-100%
+        const coil = Math.min(1, kp / 0.18);
+        const spin = Math.max(0, Math.min(1, (kp - 0.18) / 0.24));
+        const snap = Math.max(0, Math.min(1, (kp - 0.42) / 0.16));
+        const hold = Math.max(0, Math.min(1, (kp - 0.58) / 0.22));
+        const settle = Math.max(0, (kp - 0.8) / 0.2);
+        const rec = settle;                                       // retract during settle
         const hipX = player.x, hipY = player.y - 22;
-        // kick direction angle in screen space (pointing at the facing side)
+        // kick direction angle in screen space
         const kickAng = fv.x !== 0 ? (fv.x > 0 ? 0 : Math.PI)
           : fv.y > 0 ? Math.PI / 2 : -Math.PI / 2;
-        // chamber: knee tucked across the body (opposite side, low)
-        const chamberAng = kickAng + (fv.x >= 0 ? 2.4 : -2.4) * (1 - chamber * 0.2);
-        // leg: from tucked → fully extended toward kickAng, hold, then pull back
-        const legProg = chamber < 1 ? 0 : snap;
-        const ext = (0.35 + 0.65 * legProg) * (1 - rec * 0.55);  // extension 0.35→1
-        const curAng = chamber < 1
-          ? chamberAng                                            // knee comes across the body
-          : chamberAng + (kickAng - chamberAng) * snap;           // SNAP to target
+        // POSE FRAMES (sweeps over the TOP of the arc, never under the hips):
+        // coil: knee raised high BEHIND/above the body (chambered at head height)
+        // spin: leg sweeps over the top toward the target
+        // snap: whips down/around into full horizontal extension at hip/head height
+        const topOff = (fv.x >= 0 ? -2.6 : 2.6);                 // up-and-behind
+        const coilAng = kickAng + topOff;                        // chambered high
+        const spinAng = kickAng + topOff * 0.45;                 // coming over the top
+        // path: coil (high) → over the top → snap to target. Because topOff
+        // sits above the kick angle, interpolating DOWN to kickAng passes
+        // through the head-height arc — the classic roundhouse path.
+        let curAng, ext;
+        if (coil < 1) {
+          curAng = coilAng; ext = 0.34 + coil * 0.08;
+        } else if (spin < 1) {
+          const e = 1 - (1 - spin) * (1 - spin);
+          curAng = coilAng + (spinAng - coilAng) * e;
+          ext = 0.42 + spin * 0.2;
+        } else {
+          curAng = spinAng + (kickAng - spinAng) * snap;
+          ext = 0.62 + 0.38 * snap;
+        }
+        ext *= (1 - rec * 0.55);
         const legLen = 46 * ext;
         const kneeLen = legLen * 0.52;
+        // vertical kick directions (up/down) must NOT stab at the ground —
+        // flatten the arc so the foot lands at waist height like a real
+        // roundhouse, whatever the facing
+        const vert = fv.x === 0 ? 0.45 : 0.85;
         const kneeX = hipX + Math.cos(curAng) * kneeLen;
-        const kneeY = hipY + Math.sin(curAng) * kneeLen * 0.75 + 3;
+        const kneeY = hipY + Math.sin(curAng) * kneeLen * (fv.x === 0 ? 0.4 : 0.75) + 3;
         const footX = hipX + Math.cos(curAng) * legLen;
-        const footY = hipY + Math.sin(curAng) * legLen * 0.85 + 5;
-        // heavy motion trail: thick fading streaks along the snap
-        if (snap > 0 && snap < 1) {
-          for (let i = 1; i <= 6; i++) {
-            const ta = chamberAng + (kickAng - chamberAng) * Math.max(0, snap - i * 0.09);
-            ctx.globalAlpha = 0.45 - i * 0.06;
-            ctx.strokeStyle = '#ffb84a'; ctx.lineWidth = 12 - i;
+        const footY = hipY + Math.sin(curAng) * legLen * vert + 2;
+        // heavy motion trail: a full sweeping ARC through the spin + snap —
+        // reads as the leg carving a circle, not a poke
+        if (spin > 0.15 && snap < 1) {
+          for (let i = 1; i <= 7; i++) {
+            const ta = coilAng + (kickAng - coilAng) * Math.max(0, (spin < 1 ? spin : snap) - i * 0.08);
+            ctx.globalAlpha = 0.4 - i * 0.05;
+            ctx.strokeStyle = i < 4 ? '#c8d8f0' : '#ffb84a'; ctx.lineWidth = 13 - i;
             ctx.beginPath();
-            ctx.moveTo(hipX + Math.cos(ta) * kneeLen * 0.6, hipY + Math.sin(ta) * kneeLen * 0.75);
-            ctx.lineTo(hipX + Math.cos(ta) * legLen, hipY + Math.sin(ta) * legLen * 0.85 + 5);
+            ctx.moveTo(hipX + Math.cos(ta) * kneeLen * 0.6, hipY + Math.sin(ta) * kneeLen * (fv.x === 0 ? 0.4 : 0.75));
+            ctx.lineTo(hipX + Math.cos(ta) * legLen, hipY + Math.sin(ta) * legLen * vert + 2);
             ctx.stroke();
           }
           ctx.globalAlpha = 1;
@@ -2920,7 +3459,7 @@ window.__modStage = 'mid-draw';
         ctx.fillStyle = has('dark', 'd1') ? '#c8a0f0' : has('light', 'l1') ? '#ffe8a0' : '#a07848';
         ctx.beginPath(); ctx.arc(footX, footY, 4.5, 0, 7); ctx.fill();
         // SNAP impact: crescent slash + flash ring + sparks at contact
-        if (snap >= 1 && hold < 0.5) {
+        if (snap >= 1 && hold < 0.45) {
           const a = Math.min(1, (0.5 - hold) * 4);
           if (!player.kickHit) {
             player.kickHit = true;
@@ -3099,12 +3638,28 @@ window.__modStage = 'mid-draw';
       ctx.fillStyle = '#c05a8a'; ctx.fillRect(ash.x - 21, ash.y - 63, 42 * (ash.hp / ash.maxHp), 5);
     }
   }
-  // Top T at the altar (until he flees)
+  // Top T at the altar (until he flees) — ally sprite, rope-bound pose,
+  // NOT the player sprite (he mirrored the player's punch/kick before)
   if (!franco.fled) {
     const mb = Math.sin(performance.now() / 600) * 2;
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath(); ctx.ellipse(franco.x, franco.y + 4, 13, 6, 0, 0, 7); ctx.fill();
-    drawSprite(spriteFor('player', ashDefeated ? 'down' : 'up', false, 0), franco.x - SPR / 2, franco.y - SPR + 8 + mb, SPR);
+    // kneeling pose: ally body squashed low + tilted = hunched at the altar
+    ctx.save();
+    ctx.translate(franco.x, franco.y);
+    ctx.rotate(0.12);                                    // slumped to one side
+    ctx.scale(1, 0.82);                                  // kneeling = shorter
+    drawSprite(spriteFor('ally', ashDefeated ? 'down' : 'up', false, 0), -SPR / 2, -SPR + 10 + mb, SPR);
+    ctx.restore();
+    // rope bindings across the chest
+    ctx.strokeStyle = '#a8925c'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(franco.x - 11, franco.y - 18 + mb); ctx.lineTo(franco.x + 11, franco.y - 14 + mb);
+    ctx.moveTo(franco.x - 11, franco.y - 10 + mb); ctx.lineTo(franco.x + 11, franco.y - 6 + mb);
+    ctx.stroke();
+    // head band over the eyes (blindfolded captive)
+    ctx.fillStyle = '#a8925c';
+    ctx.fillRect(franco.x - 8, franco.y - 38 + mb, 16, 4);
     if (ashDefeated && !franco.saved) {
       ctx.fillStyle = '#8be26a'; ctx.font = '12px Consolas'; ctx.textAlign = 'center';
       ctx.fillText('[E] FREE HIM!', franco.x, franco.y - 54); ctx.textAlign = 'left';
@@ -3433,6 +3988,133 @@ window.__modStage = 'resized';
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) for (const k in keys) keys[k] = false; });
 
+// ================= VICTORY OVERLAY + CONFETTI =================
+// #1: confetti burst, big sign, then back to the character-select screen
+const vicEl = document.getElementById('victory');
+const vicStats = document.getElementById('vicStats');
+const vicCount = document.getElementById('vicCount');
+let vicTimer = null;
+const confetti = document.createElement('canvas');
+confetti.id = 'confetti';
+document.body.appendChild(confetti);
+let confBits = [], confRun = false;
+
+function confettiStart() {
+  confetti.width = innerWidth; confetti.height = innerHeight;
+  confBits = [];
+  const COLORS = ['#ffe28a', '#c9862b', '#8be26a', '#e87a5a', '#5db6e5', '#a06ad8', '#ff6a8a', '#fff'];
+  for (let i = 0; i < 160; i++) {
+    confBits.push({
+      x: Math.random() * confetti.width, y: -20 - Math.random() * confetti.height * .5,
+      vx: (Math.random() - .5) * 60, vy: 90 + Math.random() * 160,
+      w: 5 + Math.random() * 6, h: 8 + Math.random() * 8,
+      rot: Math.random() * 7, vr: (Math.random() - .5) * 8,
+      color: COLORS[(Math.random() * COLORS.length) | 0],
+      sway: Math.random() * 7,
+    });
+  }
+  if (!confRun) { confRun = true; confettiLoop(performance.now()); }
+}
+function confettiLoop(now) {
+  const g = confetti.getContext('2d');
+  g.clearRect(0, 0, confetti.width, confetti.height);
+  let live = 0;
+  for (const b of confBits) {
+    if (b.y > confetti.height + 30) continue;
+    live++;
+    b.x += b.vx * .016 + Math.sin(now / 300 + b.sway) * .8;
+    b.y += b.vy * .016; b.rot += b.vr * .016;
+    g.save();
+    g.translate(b.x, b.y); g.rotate(b.rot);
+    g.fillStyle = b.color;
+    g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h * Math.abs(Math.sin(b.rot)));
+    g.restore();
+  }
+  if (live > 0 && confRun) requestAnimationFrame(confettiLoop);
+  else { confRun = false; g.clearRect(0, 0, confetti.width, confetti.height); }
+}
+
+window.__victory = () => {
+  if (vicTimer) return; // already showing
+  vicStats.textContent = `${player.name || 'Top G'} — last of 12. Flawless.`;
+  vicEl.classList.add('show');
+  confettiStart();
+  SFX.quest();
+  let left = 8;
+  vicCount.textContent = left;
+  vicTimer = setInterval(() => {
+    left--;
+    vicCount.textContent = left;
+    if (left <= 0) { clearInterval(vicTimer); vicTimer = null; backToStartScreen(); }
+  }, 1000);
+};
+
+function backToStartScreen() {
+  vicEl.classList.remove('show');
+  confRun = false;
+  // reset match state
+  started = false;
+  BR.active = false; BR.phase = 'idle'; BR.fighters = []; BR.aliveCount = 12; BR.killFeed = []; BR.rank = 0;
+  lootDrops.length = 0; gunBullets = []; glBullets = []; glBlasts = []; glDrop = null; heldGL = null; heldGun = null;
+  player.hp = player.maxHp;
+  // show the intro/character select again + restart the menu track
+  document.getElementById('intro').style.display = 'flex';
+  document.body.classList.remove('playing');
+  backToMenu(); // music.js: stop game tracks, resume menu track
+}
+
+// ================= TOUCH CONTROLS (phones/tablets) =================
+// left stick = move, right buttons = punch/kick/fire/ability/talk.
+// enabled on any touch-capable device
+(function setupTouch() {
+  if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+  document.body.classList.add('touch');
+  const stick = document.getElementById('tStick'), knob = document.getElementById('tKnob');
+  let sid = null, sc = { x: 0, y: 0 };
+  const start = e => {
+    const t = e.changedTouches[0]; sid = t.identifier;
+    const r = stick.getBoundingClientRect();
+    sc = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    e.preventDefault();
+  };
+  const move = e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier !== sid) continue;
+      let dx = t.clientX - sc.x, dy = t.clientY - sc.y;
+      const d = Math.hypot(dx, dy), max = 44;
+      if (d > max) { dx = dx / d * max; dy = dy / d * max; }
+      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      // feed the same keys object the keyboard uses
+      keys['arrowup'] = dy < -12; keys['arrowdown'] = dy > 12;
+      keys['arrowleft'] = dx < -12; keys['arrowright'] = dx > 12;
+      e.preventDefault();
+    }
+  };
+  const end = e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier !== sid) continue;
+      sid = null; knob.style.transform = '';
+      keys['arrowup'] = keys['arrowdown'] = keys['arrowleft'] = keys['arrowright'] = false;
+    }
+  };
+  stick.addEventListener('touchstart', start, { passive: false });
+  stick.addEventListener('touchmove', move, { passive: false });
+  stick.addEventListener('touchend', end); stick.addEventListener('touchcancel', end);
+
+  const tap = (id, fn) => {
+    const el = document.getElementById(id);
+    el.addEventListener('touchstart', e => { e.preventDefault(); fn(); }, { passive: false });
+  };
+  tap('tPunch', () => doPunch());
+  tap('tKick', () => doKick());
+  tap('tFire', () => { if (heldGL) fireGL(); else if (heldGun) fireGun(); });
+  tap('tAbil', () => doCharAbility());
+  tap('tInter', () => {
+    const n = nearestNPC();
+    if (n) openDialog(n); else if (nearestDoor()) enterBuilding();
+  });
+})();
+
 window.__modStage = 'loop-def';
 function loop(now) {
   try {
@@ -3507,6 +4189,8 @@ function loop(now) {
       return best ? { name: best.name, hp: Math.round(best.hp), dist: Math.round(bd) } : null;
     };
     window.__BR = BR; window.__brApi = brApi;
+    window.__glInfo = () => ({ onGround: !!glDrop, held: !!heldGL, nextIn: Math.round(glSpawnT * 10) / 10, flying: glBullets.length });
+    window.__gainXp = gainKillXP;   // test hook: force a level-up
     window.__dbg.buildings = buildings;
     if (started) { updateAmbient(dt); update(dt); draw(); }
   } catch (err) {

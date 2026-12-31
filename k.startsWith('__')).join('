@@ -1,0 +1,14 @@
+url        undefined
+http       0
+load       64ms
+title      "Brother of Dust"
+bodyChars  454
+patchright c:\Users\DCI-Student\.vscode\extensions\danielsanmedium.dscodegpt-3.24.104\standalone\
+browser    pinned Chromium  C:\Users\DCI-Student\AppData\Local\ms-playwright\chromium-1248\chrome-win64\chrome.exe
+text       BROTHER OF DUST Your brother Marcus vanished three weeks ago into the old mining town of Rusthaven. You came looking. You found a town that remembers things it shouldn't. Some people here will hand yo
+eval       "EVAL ERROR: Error: page.evaluate: SyntaxError: Unexpected token ','"
+
+console errors/warnings (0):
+
+requests failed (0):
+
