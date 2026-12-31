@@ -1508,7 +1508,6 @@ addEventListener('keydown', e => {
     m.style.display = m.style.display === 'block' ? 'none' : 'block';
   }
   if (k === 'tab' || k === 'i') { e.preventDefault(); toggleInv(); }
-  if (k === 'm' && !e.shiftKey) { toggleMusic(); }
   if (k === 'r' && BR.active && BR.phase === 'lost') { brStartRoyale(); }
   if (k === 'n' && e.shiftKey) { nextTrack(); }
   if (k === '+' || k === '=') { volumeUp(); }
@@ -2326,7 +2325,7 @@ export function charAbilityUpdate(dt) {
   charCd = Math.max(0, charCd - dt);
   dashT = Math.max(0, dashT - dt);
   echoTrail.push({ x: player.x, y: player.y, t: performance.now() });
-  while (echoTrail.length && performance.now() - echoTrail[0].t > 1700) echoTrail.shift();
+  while (echoTrail.length && performance.now() - echoTrail[0].t > 2100) echoTrail.shift();
 }
 
 function doCharAbility() {
@@ -2337,15 +2336,15 @@ function doCharAbility() {
   const ch = valid.includes(charSel) ? charSel : (valid.includes(window.__selectedChar) ? window.__selectedChar : 'echo');
   if (ch === 'echo') {
     if (charCd > 0) { addFloat(player.x, player.y - 60, `not ready (${Math.ceil(charCd)}s)`, '#d05050'); return; }
-    // rewind: find the trail point ~1.6s ago
-    const target = echoTrail.find(p => performance.now() - p.t >= 1550);
+    // rewind: find the trail point ~2s ago
+    const target = echoTrail.find(p => performance.now() - p.t >= 1950);
     if (target) {
       fxBurst(player.x, player.y - 20, { n: 14, color: '#8be2e0', speed: 140, glow: 2.5, life: .4 });
       player.x = target.x; player.y = target.y;
       fxBurst(player.x, player.y - 20, { n: 14, color: '#8be2e0', speed: 140, glow: 2.5, life: .4 });
       addFloat(player.x, player.y - 60, '⏪ REWIND', '#8be2e0');
       SFX.bolt();
-      charCd = 2;                                   // 2s cooldown
+      charCd = 2.3;                                 // 2.3s cooldown (was 2)
     } else addFloat(player.x, player.y - 60, 'no trail yet', '#bfb4a0');
   } else if (ch === 'magnet') {
     // MAGNET = the GRAPPLE HOOK. G fires/releases the hook exactly like the
@@ -2359,7 +2358,7 @@ function doCharAbility() {
     fxBurst(player.x, player.y - 20, { n: 12, color: '#ffe28a', speed: 100, life: .3 });
     addFloat(player.x, player.y - 60, '💨 SPRINT!', '#ffe28a');
     SFX.bolt();
-    charCd = 3;                                      // 3s cooldown (was 2 — too OP)
+    charCd = 3.5;                                    // 3.5s cooldown (was 3, user: +0.5)
   }
 }
 window.__dashT = () => dashT;
@@ -2986,6 +2985,9 @@ function update(dt) {
 
   for (const p of particles) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; }
   particles = particles.filter(p => p.life > 0);
+  // lag guard: legacy particles are unbounded — hard cap them (big brawls,
+  // grenade chains and campfires could pile thousands and stall the frame)
+  if (particles.length > 400) particles.splice(0, particles.length - 400);
   for (const f of floats) { f.life -= dt; f.y -= 30 * dt; }
   floats = floats.filter(f => f.life > 0);
 
