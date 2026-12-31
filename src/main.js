@@ -360,6 +360,11 @@ window.__startSolo = () => {
 
 // server status probe on load: tell players if online play is up
 (async () => {
+  // engine heartbeat: proves main.js is loaded and handlers are wired —
+  // if this line stays "loading…" on someone's screen, their browser ran an
+  // old cached copy of the game
+  const eng = () => document.getElementById('engineStatus');
+  if (eng()) { eng().textContent = '✓ engine loaded — pick a fighter, then click a mode'; eng().style.color = '#8be26a'; }
   const el = () => document.getElementById('mpStatus');
   const servers = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
     ? ['http://localhost:8080/health']
