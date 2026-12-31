@@ -279,17 +279,14 @@ function spriteFor(base, facing, moving, walkT) {
 
 const map = buildMap();
 let started = false;
-// inline-fallback: the start screen saved an autostart intent before reloading
-try {
-  if (sessionStorage.getItem('rusthaven_autostart') === 'solo') {
-    sessionStorage.removeItem('rusthaven_autostart');
-    started = true;
-    document.getElementById('intro').style.display = 'none';
-    document.body.classList.add('playing');
-    brStartRoyale();
-    startGameMusic();
-  }
-} catch (e) { }
+// inline-fallback bridge: the SOLO button may have hidden the intro before
+// this module finished loading (slow/cached network). If so, start the match
+// now instead of leaving the player staring at a hidden screen.
+if (window.__inlineSoloStarted && !started) {
+  started = true;
+  brStartRoyale();
+  startGameMusic();
+}
 // Battle Royale is the only mode now — story content stays dormant.
 
 // ================= BATTLE ROYALE (Rusthaven Royale) =================

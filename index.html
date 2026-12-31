@@ -207,18 +207,13 @@
     document.getElementById('soloBtn').onclick = () => {
       // defensive: main.js (module, async) may not have run yet on a cold page
       if (typeof window.__startSolo === 'function') { window.__startSolo(); return; }
-      // fallback: start solo inline — same things the module handler does
+      // fallback WITHOUT reload (a reload looped forever when the module was
+      // slow): hide the intro, tag the body — main.js picks the rest up when
+      // it finishes loading and sees the playing class
       document.getElementById('intro').style.display = 'none';
       document.body.classList.add('playing');
-      window.__musicToGame && window.__musicToGame();
-      // tell the module (if it loads later) that the match began
       window.__inlineSoloStarted = true;
-      location.reload(); // main.js will see playing state via sessionStorage
     };
-    // remember the intent across the reload
-    document.getElementById('soloBtn').addEventListener('click', () => {
-      try { sessionStorage.setItem('rusthaven_autostart', 'solo'); } catch (e) {}
-    });
 
     // character select is wired up in main.js (single source of truth)
   </script>
