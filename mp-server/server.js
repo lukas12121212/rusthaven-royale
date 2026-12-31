@@ -146,6 +146,13 @@ function handleMessage(p, m) {
       queue.push(p.id);
       send(p.ws, { t: 'queued', pos: queue.length, size: p.wantSize, need: Math.max(1, p.wantSize - queue.length) });
       break;
+    case 'cancel': {
+      // leave the queue — clears the slot so a lobby resize doesn't ghost
+      const qi = queue.indexOf(p.id);
+      if (qi >= 0) queue.splice(qi, 1);
+      send(p.ws, { t: 'cancelled' });
+      break;
+    }
     case 'state':
       // authoritative-ish client state (like many indie games): trust x/y/hp
       p.x = +m.x || p.x; p.y = +m.y || p.y; p.hp = +m.hp;

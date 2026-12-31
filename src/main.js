@@ -7,7 +7,7 @@ import { FX, fxBurst, fxRing, fxFlash, fxStreak, fxLight, fxUpdate, fxDrawWorld,
 import { BR, brStart, brUpdate, brSpawnFighters, brCreditKill, brPlayerKilledBy, brHudLines } from './br.js';
 import { startMenuMusic, startGameMusic, backToMenu, toggleMusic, nextTrack, volumeUp, volumeDown } from './music.js';
 import { buildClassFrames } from './avatars.js';
-import { connectMp, mpActive, mpUpdate, mpSendShot, mpSendGrenade, mpSendHit, getRemotes, myMpId } from './mp.js';
+import { connectMp, mpActive, mpUpdate, mpSendShot, mpSendGrenade, mpSendHit, mpCancel, mpResize, getRemotes, myMpId } from './mp.js';
 
 // browser autoplay: music may only start inside a user gesture — hook every
 // first key/click on the intro screen. ENTER does double duty (start game + music)
@@ -351,11 +351,31 @@ const mpQEl = () => document.getElementById('mpQueue');
 window.__mpQueue = () => {
   mpMode = true;
   mpQEl().style.display = 'block';
+  document.getElementById('mpCancel').style.display = 'inline-block';
+  document.getElementById('mpBtn').style.display = 'none';
   const size = parseInt(document.getElementById('mpSize')?.value || '6', 10);
   mpQText().textContent = `Connecting… (lobby of ${size})`;
   document.getElementById('mpStatus').textContent = '';
-  connectMp(charSel, 'Top G', mpEvent, size);
+  connectMp(charSel, 'Top G', mpEvent, size, false);
   startMenuMusic(); // keep the menu track while queueing
+};
+
+// cancel: leave the queue, show the join button again
+window.__mpCancel = () => {
+  mpCancel();
+  mpWaiting = false;
+  mpQEl().style.display = 'none';
+  document.getElementById('mpCancel').style.display = 'none';
+  document.getElementById('mpBtn').style.display = 'inline-block';
+  mpQText().textContent = 'Connecting…';
+};
+
+// resize while queued: leave the old lobby, requeue at the new size
+window.__mpResize = () => {
+  if (!mpWaiting) return; // not queued — nothing to do
+  const size = parseInt(document.getElementById('mpSize')?.value || '6', 10);
+  mpQText().textContent = `Re-queueing at ${size}…`;
+  mpResize(charSel, 'Top G', size, false);
 };
 
 // SOLO: always works, no server needed — the classic bot royale

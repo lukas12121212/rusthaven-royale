@@ -84,6 +84,18 @@ export function mpUpdate(dt, me) {
     }
   }
 }
+// cancel + resize support (resize = cancel + requeue at the new size)
+export function mpCancel() {
+  if (mpReady && ws) ws.send(JSON.stringify({ t: 'cancel' }));
+  mpReady = false;
+  try { ws && ws.close(); } catch (e) {}
+  ws = null;
+}
+export function mpResize(cls, name, size, coop) {
+  // requeue: cancel the old slot, reconnect fresh at the new size
+  mpCancel();
+  setTimeout(() => connectMp(cls, name, onEvent, size, coop), 300);
+}
 export function mpSendShot(x, y, vx, vy, dmg) { if (mpReady) ws.send(JSON.stringify({ t: 'gunshot', x, y, vx, vy, dmg })); }
 export function mpSendGrenade(x, y, vx, vy, dmg) { if (mpReady) ws.send(JSON.stringify({ t: 'grenade', x, y, vx, vy, dmg })); }
 export function mpSendHit(targetId, dmg) { if (mpReady) ws.send(JSON.stringify({ t: 'hit', target: targetId, dmg })); }

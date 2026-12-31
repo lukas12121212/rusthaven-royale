@@ -184,6 +184,7 @@
       <option value="10">10 players</option>
       <option value="12">12 players (full lobby)</option>
     </select>
+    <button id="mpCancel" class="modebtn" style="display:none;border-color:#d05050;color:#ff6a6a;font-size:14px;padding:12px 20px">✖ cancel queue</button>
   </div>
   <div id="mpStatus" style="font-size:11.5px;color:#6a6055;margin-top:6px;min-height:16px"></div>
   <div id="engineStatus" style="font-size:11px;color:#d05050;margin-top:2px">engine: loading…</div>
@@ -243,6 +244,8 @@
   if ($id('musicVolUp')) $id('musicVolUp').onclick = () => window.__musicVolUp && window.__musicVolUp();
   if ($id('musicVolDown')) $id('musicVolDown').onclick = () => window.__musicVolDown && window.__musicVolDown();
   if ($id('mpBtn')) $id('mpBtn').onclick = () => window.__mpQueue && window.__mpQueue();
+  if ($id('mpCancel')) $id('mpCancel').onclick = () => window.__mpCancel && window.__mpCancel();
+  if ($id('mpSize')) $id('mpSize').addEventListener('change', () => window.__mpResize && window.__mpResize());
   if ($id('coopBtn')) $id('coopBtn').onclick = () => window.__startCoop && window.__startCoop();
   if ($id('soloBtn')) $id('soloBtn').onclick = () => {
     if (window.__startSolo) { window.__startSolo(); return; }
