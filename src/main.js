@@ -279,6 +279,17 @@ function spriteFor(base, facing, moving, walkT) {
 
 const map = buildMap();
 let started = false;
+// inline-fallback: the start screen saved an autostart intent before reloading
+try {
+  if (sessionStorage.getItem('rusthaven_autostart') === 'solo') {
+    sessionStorage.removeItem('rusthaven_autostart');
+    started = true;
+    document.getElementById('intro').style.display = 'none';
+    document.body.classList.add('playing');
+    brStartRoyale();
+    startGameMusic();
+  }
+} catch (e) { }
 // Battle Royale is the only mode now — story content stays dormant.
 
 // ================= BATTLE ROYALE (Rusthaven Royale) =================
