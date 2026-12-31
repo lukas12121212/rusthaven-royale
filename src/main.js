@@ -342,9 +342,36 @@ window.__mpQueue = () => {
   mpMode = true;
   mpQEl().style.display = 'block';
   mpQText().textContent = 'Connecting to the arena…';
+  document.getElementById('mpStatus').textContent = '';
   connectMp(charSel, 'Top G', mpEvent);
   startMenuMusic(); // keep the menu track while queueing
 };
+
+// SOLO: always works, no server needed — the classic bot royale
+window.__startSolo = () => {
+  started = true;
+  document.getElementById('intro').style.display = 'none';
+  document.body.classList.add('playing');
+  brStartRoyale();
+  startGameMusic();
+};
+
+// server status probe on load: tell players if online play is up
+(async () => {
+  const el = () => document.getElementById('mpStatus');
+  const servers = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+    ? ['http://localhost:8080/health']
+    : ['https://rusthaven-royale.onrender.com/health'];
+  for (const s of servers) {
+    try {
+      const r = await fetch(s, { cache: 'no-store' });
+      const j = await r.json();
+      el().innerHTML = `<span style="color:#8be26a">● arena online</span> — ${j.players} in lobby, ${j.matches} live match${j.matches === 1 ? '' : 'es'}`;
+      return;
+    } catch (e) { }
+  }
+  el().innerHTML = `<span style="color:#d05050">● arena offline</span> — solo vs bots works! online play returns shortly`;
+})();
 
 function mpEvent(m) {
   if (m.t === 'queued') {
@@ -364,6 +391,13 @@ function mpEvent(m) {
     brScatterLoot();
     startGameMusic();
     toast(`🌐 ONLINE MATCH: ${m.players.length} real fighters joined!`);
+  } else if (m.t === 'offline') {
+    mpQText().textContent = '⚔ Arena offline — the server is waking up. Try again in 5 min.';
+    mpQText().style.color = '#d05050';
+    mpWaiting = false;
+    setTimeout(() => { mpQEl().style.display = 'none'; mpQText().style.color = '#9ad0e8'; }, 4000);
+  } else if (m.t === 'dropped') {
+    mpQText().textContent = 'Connection lost — reconnecting…';
   } else if (m.t === 'shot') {
     // remote bullet: spawn a visual + apply nothing (server reports hits)
     gunBullets.push({ x: m.x, y: m.y, vx: m.vx, vy: m.vy, life: .9, dmg: 0, remote: true });

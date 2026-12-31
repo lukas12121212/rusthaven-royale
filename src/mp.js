@@ -27,7 +27,10 @@ export function connectMp(cls, name, cb) {
 }
 
 function tryConnect(cls, name, idx) {
-  if (idx >= MP_SERVERS.length) { if (onEvent) onEvent({ t: 'offline' }); return; }
+  if (idx >= MP_SERVERS.length) {
+    if (onEvent) onEvent({ t: 'offline' });
+    return;
+  }
   try { ws = new WebSocket(MP_SERVERS[idx]); } catch (e) { return tryConnect(cls, name, idx + 1); }
   ws.onopen = () => {
     ws.send(JSON.stringify({ t: 'hello', cls, name }));
@@ -56,7 +59,7 @@ function tryConnect(cls, name, idx) {
         break;
     }
   };
-  ws.onclose = () => { mpReady = false; setTimeout(() => tryConnect(cls, name, idx), 2000); };
+  ws.onclose = () => { mpReady = false; if (onEvent) onEvent({ t: 'dropped' }); setTimeout(() => tryConnect(cls, name, idx), 2000); };
   ws.onerror = () => { if (!mpReady) tryConnect(cls, name, idx + 1); };
 }
 

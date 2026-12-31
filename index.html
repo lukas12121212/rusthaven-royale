@@ -80,11 +80,22 @@
   #inv .hint .key { color: #8be26a; }
   #inv ::-webkit-scrollbar { width: 8px; } 
   #inv ::-webkit-scrollbar-thumb { background: #c9862b66; border-radius: 4px; }
-  #intro { position: fixed; inset: 0; background: #14100c; color: #e8d9b8;
+  #intro { position: fixed; inset: 0; background:
+    radial-gradient(1200px 600px at 50% -10%, rgba(201,134,43,0.14), transparent 60%),
+    linear-gradient(180deg, #191309 0%, #14100c 55%, #0d0a07 100%);
+    color: #e8d9b8;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    z-index: 50; text-align: center; padding: 20px; }
-  #intro h1 { color: #c9862b; font-size: 34px; margin-bottom: 16px; letter-spacing: 3px; }
-  #intro p { max-width: 560px; font-size: 15px; line-height: 1.6; margin-bottom: 8px; }
+    z-index: 50; text-align: center; padding: 16px; overflow-y: auto; }
+  #intro h1 { color: #ffe28a; font-size: 42px; letter-spacing: 6px; font-weight: 900;
+    text-shadow: 0 0 44px rgba(255,180,74,.35), 0 2px 0 #000, 0 4px 0 rgba(120,80,20,.5);
+    margin-bottom: 4px; }
+  #intro .tag { color: #9a8a6a; font-size: 12px; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 18px; }
+  #intro .rules { max-width: 620px; font-size: 13.5px; line-height: 1.7; color: #cfc4b0;
+    background: rgba(0,0,0,.35); border: 1px solid #c9862b33; border-radius: 14px;
+    padding: 14px 22px; margin-bottom: 14px; }
+  #intro .rules b { color: #ffe28a; }
+  #intro .rules .z { color: #e87a5a; font-weight: bold; }
+  #intro .rules .k { color: #8be26a; }
   #intro .start { margin-top: 22px; color: #8be26a; font-size: 17px; animation: blink 1.2s steps(2) infinite; }
   .mode-row { display: flex; gap: 12px; justify-content: center; margin-top: 18px; }
   .modebtn { font-family: inherit; font-size: 13px; color: #cfc4b0; background: linear-gradient(160deg,#241c12,#171008);
@@ -93,7 +104,13 @@
   .modebtn.sel { border-color: #8be26a; color: #8be26a; box-shadow: 0 0 14px #8be26a33; }
   .char-row { display: flex; gap: 14px; justify-content: center; margin-top: 16px; }
   .charcard { width: 190px; background: linear-gradient(160deg,#241c12,#171008); border: 2px solid #6a5535;
-    border-radius: 12px; padding: 12px 10px; cursor: pointer; transition: all .15s; }
+    border-radius: 12px; padding: 12px 10px; cursor: pointer; transition: all .15s; position: relative; overflow: hidden; }
+  .charcard img { position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 120px; opacity: .38; filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); pointer-events: none;
+    transition: all .2s; mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 100%); }
+  .charcard.sel img { opacity: .92; width: 130px; filter: drop-shadow(0 0 18px rgba(139,226,106,.25)); }
+  .charcard .charname, .charcard .chardesc { position: relative; z-index: 1; }
   .charcard:hover { border-color: #c9862b; transform: translateY(-2px); }
   .charcard.sel { border-color: #8be26a; box-shadow: 0 0 16px #8be26a33; }
   .charname { color: #ffe28a; font-size: 15px; letter-spacing: 1px; margin-bottom: 6px; }
@@ -140,37 +157,40 @@
 </head>
 <body>
 <div id="intro">
-  <h1>Top G: RUSTHAVEN KINGS</h1>
-  <p>You are <b style="color:#c9862b">Top G</b> — dropped into <b>Rusthaven</b> with 11 rivals and two fists.<br>
-     Loot for <b style="color:#ffe28a">0:30</b> while the peace holds. Grab gear, guns and ammo.<br>
-     Then the <b style="color:#e87a5a">zone closes in</b> — last one standing takes the town.</p>
-  <p>Some people here will hand you artifacts that change what you are.<br>
-     <span class="karma-good">Help them → Good points → Light skills.</span><br>
-     <span class="karma-bad">Rob and hurt → Reckless points → Dark Matter skills.</span></p>
+  <h1>RUSTHAVEN KINGS</h1>
+  <div class="tag">A free browser battle royale · no install · play with friends</div>
+  <div class="rules">
+    Drop into <b>Rusthaven</b> with <b>11 rivals</b> and two fists.<br>
+    Loot for <b>0:30</b> while the peace holds — grab <b>guns, ammo and gear</b>.<br>
+    Then the <span class="z">zone closes in</span> — <span class="k">last one standing takes the town.</span>
+  </div>
   <div class="mode-row">
-    <button id="mode-royale" class="modebtn sel" style="cursor:default">🪂 RUSTHAVEN ROYALE — 12 drop in · 0:30 to loot · 1 walks out</button>
+    <button id="soloBtn" class="modebtn sel" style="font-size:15px;padding:14px 30px">🪂 PLAY SOLO — vs 11 BOTS</button>
+  </div>
+  <div class="mode-row" style="margin-top:8px">
+    <button id="mpBtn" class="modebtn" style="border-color:#5db6e5;color:#9ad0e8;font-size:14px;padding:12px 24px">🌐 PLAY WITH PLAYERS — join the queue</button>
+  </div>
+  <div id="mpStatus" style="font-size:11.5px;color:#6a6055;margin-top:6px;min-height:16px"></div>
+  <div id="mpQueue" style="display:none;color:#9ad0e8;font-size:15px;margin-top:8px;font-weight:bold">
+    <div id="mpQText">Connecting…</div>
+    <div style="font-size:11px;color:#6a6055;font-weight:normal;margin-top:4px">match starts when 2+ fighters are queued · solo is always available</div>
   </div>
   <div class="char-row" id="charRow">
     <div class="charcard sel" data-char="echo" tabindex="0">
+      <img src="assets/char-echo.png" alt="">
       <div class="charname">⏪ ECHO</div>
       <div class="chardesc">Press G: teleport 2s back in time. 2.3s cooldown.</div>
     </div>
     <div class="charcard" data-char="magnet" tabindex="0">
+      <img src="assets/char-magnet.png" alt="">
       <div class="charname">🪝 MAGNET</div>
       <div class="chardesc">Press G: fires his grappling hook — pull yourself to walls & props, yank loot and people toward you. No cooldown. The hook is his whole specialty.</div>
     </div>
     <div class="charcard" data-char="dash" tabindex="0">
+      <img src="assets/char-dash.png" alt="">
       <div class="charname">💨 DASH</div>
       <div class="chardesc">Press G: 3x sprint for 0.6s. 3.5s cooldown. Short and punchy.</div>
     </div>
-  </div>
-  <p class="start">— pick a fighter, then press ENTER —</p>
-  <div class="mode-row" style="margin-top:10px">
-    <button id="mpBtn" class="modebtn" style="border-color:#5db6e5;color:#9ad0e8">🌐 PLAY WITH PLAYERS — join the queue</button>
-  </div>
-  <div id="mpQueue" style="display:none;color:#9ad0e8;font-size:14px;margin-top:10px">
-    <div id="mpQText">Connecting…</div>
-    <div style="font-size:11px;color:#6a6055;margin-top:4px">match starts when 2+ fighters are queued</div>
   </div>
   <script src="https://w.soundcloud.com/player/api.js"></script>
   <script>
@@ -183,6 +203,7 @@
     document.getElementById('musicVolUp').onclick = () => window.__musicVolUp();
     document.getElementById('musicVolDown').onclick = () => window.__musicVolDown();
     document.getElementById('mpBtn').onclick = () => window.__mpQueue();
+    document.getElementById('soloBtn').onclick = () => window.__startSolo();
 
     // character select is wired up in main.js (single source of truth)
   </script>
