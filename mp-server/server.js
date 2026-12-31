@@ -19,6 +19,10 @@ const matches = new Map();   // matchId -> {players:Set, startedAt, state}
 
 // ---- http: health endpoint so Render can ping ----
 const server = http.createServer((req, res) => {
+  // CORS: the game on GitHub Pages fetches /health from this origin
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   if (req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: true, players: players.size, matches: matches.size }));
@@ -98,7 +102,7 @@ function sendFrame(socket, op, payload) {
   if (len < 126) header = Buffer.from([0x80 | op, len]);
   else if (len < 65536) { header = Buffer.alloc(4); header[0] = 0x80 | op; header[1] = 126; header.writeUInt16BE(len, 2); }
   else { header = Buffer.alloc(10); header[0] = 0x80 | op; header[1] = 127; header.writeBigUInt64BE(BigInt(len), 2); }
-  try { socket.write(Buffer.concat([header, payload])); } catch (e) {}
+  try { socket.write(Buffer.concat([header, payload])); } catch (e) { }
 }
 function send(ws, obj) { sendFrame(ws, 0x1, Buffer.from(JSON.stringify(obj))); }
 function broadcast(obj) { const s = Buffer.from(JSON.stringify(obj)); for (const p of players.values()) sendFrame(p.ws, 0x1, s); }
@@ -163,8 +167,10 @@ setInterval(() => {
       const a = (i / roster.size) * Math.PI * 2;
       p.x = Math.round(50 * 32 + Math.cos(a) * 260); p.y = Math.round(33 * 32 + Math.sin(a) * 200);
       p.hp = 100; p.alive = true; p.matchId = matchId;
-      send(p.ws, { t: 'start', matchId, yourId: p.id, cls: p.cls, name: p.name,
-        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, name: o.name, cls: o.cls, x: o.x, y: o.y }; }) });
+      send(p.ws, {
+        t: 'start', matchId, yourId: p.id, cls: p.cls, name: p.name,
+        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, name: o.name, cls: o.cls, x: o.x, y: o.y }; })
+      });
       i++;
     }
   } else if (queue.length === 1) {
