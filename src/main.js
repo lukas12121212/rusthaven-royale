@@ -14,6 +14,8 @@ import { connectMp, mpActive, mpUpdate, mpSendShot, mpSendGrenade, mpSendHit, ge
 let musicPrimed = false;
 function firstGestureMusic() {
   if (musicPrimed) return;
+  // don't hijack clicks on the mode buttons — SOLO/ONLINE start their own music
+  if (event && event.target && event.target.closest && event.target.closest('#soloBtn,#mpBtn,#charcard,.charcard')) return;
   musicPrimed = true;
   if (!started) startMenuMusic();
 }
@@ -1514,15 +1516,10 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (!started) {
     // on the start screen: 1/2/3 or ←/→ pick the fighter — swallowed so the
-    // game keys don't fire
+    // game keys don't fire. STARTING happens only via the SOLO / ONLINE buttons
+    // (mouse or tap) — ENTER no longer force-starts solo, players choose a mode
     if (['1', '2', '3', 'arrowleft', 'arrowright'].includes(k) && window.__charSelectKey) {
       if (window.__charSelectKey(k)) { e.preventDefault(); return; }
-    }
-    if (k === 'enter') {
-      started = true; document.getElementById('intro').style.display = 'none';
-      brStartRoyale();
-      startGameMusic(); // menu track stops, shuffled game tracks take over (lowered volume)
-      document.body.classList.add('playing');
     }
     return;
   }
