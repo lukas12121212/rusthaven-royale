@@ -7,6 +7,7 @@ import { FX, fxBurst, fxRing, fxFlash, fxStreak, fxLight, fxUpdate, fxDrawWorld,
 import { BR, brStart, brUpdate, brSpawnFighters, brCreditKill, brPlayerKilledBy, brHudLines } from './br.js';
 import { startMenuMusic, startGameMusic, backToMenu, toggleMusic, nextTrack, volumeUp, volumeDown } from './music.js';
 import { buildClassFrames } from './avatars.js';
+import { connectMp, mpActive, mpUpdate, mpSendShot, mpSendGrenade, mpSendHit, getRemotes, myMpId } from './mp.js';
 
 // browser autoplay: music may only start inside a user gesture — hook every
 // first key/click on the intro screen. ENTER does double duty (start game + music)
@@ -329,6 +330,53 @@ function brApi() {
     },
   };
 }
+// ================= MULTIPLAYER =================
+// "PLAY WITH PLAYERS" on the start screen joins the matchmaking queue. When
+// the server starts a match, real players replace the bots — everyone runs
+// the same battle royale. Solo stays available; bots fill in any open slots.
+let mpWaiting = false, mpMode = false;
+const mpQText = () => document.getElementById('mpQText');
+const mpQEl = () => document.getElementById('mpQueue');
+
+window.__mpQueue = () => {
+  mpMode = true;
+  mpQEl().style.display = 'block';
+  mpQText().textContent = 'Connecting to the arena…';
+  connectMp(charSel, 'Top G', mpEvent);
+  startMenuMusic(); // keep the menu track while queueing
+};
+
+function mpEvent(m) {
+  if (m.t === 'queued') {
+    mpWaiting = true;
+    mpQText().textContent = `In queue — position ${m.pos}. Waiting for ${m.need} more fighter${m.need === 1 ? '' : 's'}…`;
+  } else if (m.t === 'start') {
+    mpWaiting = false;
+    mpQEl().style.display = 'none';
+    started = true;
+    document.getElementById('intro').style.display = 'none';
+    document.body.classList.add('playing');
+    player.hp = player.maxHp;
+    player.x = 50 * TILE; player.y = 33 * TILE;
+    brStart();
+    // fill remaining slots with bots so the match is always 12
+    brSpawnFighters(map, SOLID, brMkFighter, getRemotes());
+    brScatterLoot();
+    startGameMusic();
+    toast(`🌐 ONLINE MATCH: ${m.players.length} real fighters joined!`);
+  } else if (m.t === 'shot') {
+    // remote bullet: spawn a visual + apply nothing (server reports hits)
+    gunBullets.push({ x: m.x, y: m.y, vx: m.vx, vy: m.vy, life: .9, dmg: 0, remote: true });
+  } else if (m.t === 'nade') {
+    glBullets.push({ x: m.x, y: m.y, vx: m.vx, vy: m.vy, fuse: 1.1, dmg: 0, remote: true });
+  } else if (m.t === 'kill') {
+    addFloat(player.x, player.y - 70, `${m.byName} downed ${m.victimName}!`, '#ff9a6a');
+  } else if (m.t === 'hurt') {
+    hurtPlayer(m.dmg, 0, 0);
+    addFloat(player.x, player.y - 66, `-${m.dmg} by ${m.byName}`, '#d05050');
+  }
+}
+
 function brStartRoyale() {
   // reset player to fresh for the match
   player.hp = player.maxHp;
@@ -407,6 +455,20 @@ function brDrawZone() {
 }
 function brDrawFighters() {
   if (!BR.active) return;
+  // REAL remote players first — they fight alongside/against the bots
+  if (mpMode) for (const r of getRemotes()) {
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath(); ctx.ellipse(r.x, r.y + 4, 11, 5, 0, 0, 7); ctx.fill();
+    const clsKey = r.cls === 'magnet' ? 'char-magnet' : r.cls === 'dash' ? 'char-dash' : 'char-echo';
+    drawSpriteScaled(clsKey, r.x - 28, r.y - 28, 56);
+    ctx.font = '9px Consolas'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(r.x - 26, r.y - 46, 52, 10);
+    ctx.fillStyle = '#9ad0e8'; ctx.fillText(`🌐 ${r.name}`, r.x, r.y - 38);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#000a'; ctx.fillRect(r.x - 20, r.y - 33, 40, 4);
+    ctx.fillStyle = r.hp > 40 ? '#6ab04a' : '#d05050';
+    ctx.fillRect(r.x - 19, r.y - 32, 38 * Math.max(0, r.hp / 100), 2);
+  }
   for (const f of brFighters()) {
     if (!f.alive) continue;
     // shadow + body + nameplate + hp bar
@@ -3000,6 +3062,8 @@ function update(dt) {
     brHudUpdate();
   }
   if (started) charAbilityUpdate(dt);
+  // multiplayer: push my state, interpolate remotes
+  if (mpMode && started) mpUpdate(dt, player);
   // AUTO-FIRE: holding F keeps firing the held weapon (all guns full-auto now)
   if (started && keys['f']) {
     if (heldGL) fireGL();

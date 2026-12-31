@@ -67,11 +67,13 @@ export function brInit(map, SOLID, spawnFns) {
 }
 
 // called by main.js to build the AI roster
-export function brSpawnFighters(map, SOLID, mkFighter) {
+export function brSpawnFighters(map, SOLID, mkFighter, realPlayers = []) {
   const spots = scatter(map, SOLID);
   BR.fighters = [];
   const names = [...NAMES].sort(() => Math.random() - .5);
-  for (let i = 0; i < 11; i++) {
+  // fill the match to 12: real players first (they render via mp.js), then bots
+  const botCount = Math.max(0, 11 - realPlayers.length);
+  for (let i = 0; i < botCount; i++) {
     const [tx, ty] = spots[i % spots.length];
     // bots pick a class too — same roster as the player: echo/magnet/dash
     const classes = ['echo', 'magnet', 'dash'];

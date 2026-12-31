@@ -1,0 +1,190 @@
+// ============================================================
+// server.js — Rusthaven Royale multiplayer server
+// WebSocket relay: matches, matchmaking queue, 12 slots.
+// Run: node server.cjs  (PORT env, default 8080)
+// ============================================================
+const http = require('http');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 8080;
+const MAX_PLAYERS = 12;
+const LOBBY_WAIT_MS = 6000;    // start when queue has >=2 players after 6s
+const TICK_MS = 50;            // 20 snapshots/s
+
+// ---- state ----
+let nextId = 1;
+const players = new Map();   // id -> {id, ws, x, y, hp, facing, moving, cls, name, alive, matchId, kills}
+const queue = [];            // ids waiting for a match
+const matches = new Map();   // matchId -> {players:Set, startedAt, state}
+
+// ---- http: health endpoint so Render can ping ----
+const server = http.createServer((req, res) => {
+  if (req.url === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ ok: true, players: players.size, matches: matches.size }));
+  }
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end('Rusthaven Royale multiplayer server');
+});
+
+// ---- websocket (no deps: minimal RFC6455 impl) ----
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+server.on('upgrade', (req, socket) => {
+  const key = req.headers['sec-websocket-key'];
+  if (!key) { socket.destroy(); return; }
+  const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
+  socket.write(
+    'HTTP/1.1 101 Switching Protocols\r\n' +
+    'Upgrade: websocket\r\n' +
+    'Connection: Upgrade\r\n' +
+    `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+  );
+  socket.setNoDelay(true);
+  const player = {
+    id: nextId++, ws: socket, name: 'Player', cls: 'echo',
+    x: 50 * 32, y: 33 * 32, hp: 100, facing: 'down', moving: false,
+    alive: true, matchId: null, kills: 0, buf: Buffer.alloc(0),
+  };
+  players.set(player.id, player);
+
+  socket.on('data', chunk => {
+    player.buf = Buffer.concat([player.buf, chunk]);
+    let frame;
+    while ((frame = readFrame(player.buf))) {
+      if (frame.op === 0x8) { socket.destroy(); return; }         // close
+      if (frame.op === 0x9) sendFrame(socket, 0xA, frame.payload); // ping->pong
+      if (frame.op === 0x1) {
+        try { handleMessage(player, JSON.parse(frame.payload.toString())); }
+        catch (e) { /* ignore malformed */ }
+      }
+      player.buf = player.buf.slice(frame.total);
+    }
+  });
+
+  socket.on('close', () => {
+    // tell everyone this player left
+    if (player.matchId) {
+      const m = matches.get(player.matchId);
+      if (m) m.players.delete(player.id);
+    }
+    const qi = queue.indexOf(player.id);
+    if (qi >= 0) queue.splice(qi, 1);
+    players.delete(player.id);
+    broadcast({ t: 'leave', id: player.id });
+  });
+});
+
+// ---- minimal websocket frame reader/writer ----
+function readFrame(buf) {
+  if (buf.length < 2) return null;
+  const op = buf[0] & 0x0f;
+  const masked = (buf[1] & 0x80) !== 0;
+  let len = buf[1] & 0x7f, off = 2;
+  if (len === 126) { if (buf.length < 4) return null; len = buf.readUInt16BE(2); off = 4; }
+  else if (len === 127) { if (buf.length < 10) return null; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+  if (buf.length < off + len + (masked ? 4 : 0)) return null;
+  let payload;
+  if (masked) {
+    const mask = buf.slice(off, off + 4);
+    payload = buf.slice(off + 4, off + 4 + len);
+    for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
+  } else payload = buf.slice(off, off + len);
+  return { op, payload, total: off + (masked ? 4 : 0) + len };
+}
+function sendFrame(socket, op, payload) {
+  if (socket.destroyed) return;
+  const len = payload.length;
+  let header;
+  if (len < 126) header = Buffer.from([0x80 | op, len]);
+  else if (len < 65536) { header = Buffer.alloc(4); header[0] = 0x80 | op; header[1] = 126; header.writeUInt16BE(len, 2); }
+  else { header = Buffer.alloc(10); header[0] = 0x80 | op; header[1] = 127; header.writeBigUInt64BE(BigInt(len), 2); }
+  try { socket.write(Buffer.concat([header, payload])); } catch (e) {}
+}
+function send(ws, obj) { sendFrame(ws, 0x1, Buffer.from(JSON.stringify(obj))); }
+function broadcast(obj) { const s = Buffer.from(JSON.stringify(obj)); for (const p of players.values()) sendFrame(p.ws, 0x1, s); }
+function sendToMatch(matchId, obj) {
+  const m = matches.get(matchId); if (!m) return;
+  const s = Buffer.from(JSON.stringify(obj));
+  for (const id of m.players) { const p = players.get(id); if (p) sendFrame(p.ws, 0x1, s); }
+}
+
+// ---- message handling ----
+function handleMessage(p, m) {
+  switch (m.t) {
+    case 'hello':
+      p.name = (m.name || 'Player').slice(0, 12);
+      p.cls = ['echo', 'magnet', 'dash'].includes(m.cls) ? m.cls : 'echo';
+      // join the matchmaking queue
+      queue.push(p.id);
+      send(p.ws, { t: 'queued', pos: queue.indexOf(p.id) + 1, need: Math.max(0, 2 - queue.length) });
+      break;
+    case 'state':
+      // authoritative-ish client state (like many indie games): trust x/y/hp
+      p.x = +m.x || p.x; p.y = +m.y || p.y; p.hp = +m.hp;
+      p.facing = m.facing || p.facing; p.moving = !!m.moving;
+      if (m.alive === false && p.alive) { p.alive = false; }
+      if (m.alive === true) p.alive = true;
+      if (m.kills != null) p.kills = m.kills;
+      break;
+    case 'hit':
+      // player reports hitting another player: apply damage server-side
+      const target = players.get(m.target);
+      if (target && target.alive && p.matchId === target.matchId) {
+        target.hp -= (m.dmg || 10);
+        send(target.ws, { t: 'hurt', dmg: m.dmg || 10, by: p.id, byName: p.name });
+        if (target.hp <= 0) {
+          target.alive = false;
+          p.kills = (p.kills || 0) + 1;
+          sendToMatch(p.matchId, { t: 'kill', victim: target.id, victimName: target.name, by: p.id, byName: p.name });
+        }
+      }
+      break;
+    case 'gunshot':
+      // relay bullet spawns so everyone renders them
+      if (p.matchId) sendToMatch(p.matchId, { t: 'shot', id: p.id, x: m.x, y: m.y, vx: m.vx, vy: m.vy, dmg: m.dmg || 9 });
+      break;
+    case 'grenade':
+      if (p.matchId) sendToMatch(p.matchId, { t: 'nade', id: p.id, x: m.x, y: m.y, vx: m.vx, vy: m.vy, dmg: m.dmg || 55 });
+      break;
+  }
+}
+
+// ---- matchmaking: start a match when 2+ players queued (6s grace) ----
+setInterval(() => {
+  if (queue.length >= 2) {
+    const matchId = 'm' + Date.now();
+    const roster = new Set(queue.splice(0, Math.min(queue.length, MAX_PLAYERS)));
+    matches.set(matchId, { players: roster, startedAt: Date.now(), state: 'live' });
+    // spawn positions ring around the drop point
+    let i = 0;
+    for (const id of roster) {
+      const p = players.get(id);
+      if (!p) continue;
+      const a = (i / roster.size) * Math.PI * 2;
+      p.x = Math.round(50 * 32 + Math.cos(a) * 260); p.y = Math.round(33 * 32 + Math.sin(a) * 200);
+      p.hp = 100; p.alive = true; p.matchId = matchId;
+      send(p.ws, { t: 'start', matchId, yourId: p.id, cls: p.cls, name: p.name,
+        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, name: o.name, cls: o.cls, x: o.x, y: o.y }; }) });
+      i++;
+    }
+  } else if (queue.length === 1) {
+    const p = players.get(queue[0]);
+    if (p) send(p.ws, { t: 'queued', pos: 1, need: 1 });
+  }
+}, 1000);
+
+// ---- snapshot loop: everyone in a match gets everyone else's state ----
+setInterval(() => {
+  const byMatch = new Map();
+  for (const p of players.values()) {
+    if (!p.matchId || !p.alive && p.hp <= 0) continue;
+    if (!byMatch.has(p.matchId)) byMatch.set(p.matchId, []);
+    byMatch.get(p.matchId).push({ id: p.id, name: p.name, cls: p.cls, x: Math.round(p.x), y: Math.round(p.y), hp: Math.round(p.hp), facing: p.facing, moving: p.moving, kills: p.kills || 0 });
+  }
+  for (const [matchId, list] of byMatch) {
+    // include dead players as spectators count
+    sendToMatch(matchId, { t: 'snap', players: list, alive: list.filter(p => p.hp > 0).length });
+  }
+}, TICK_MS);
+
+server.listen(PORT, () => console.log(`Rusthaven Royale server on :${PORT}`));
