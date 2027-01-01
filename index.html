@@ -268,6 +268,13 @@
   <button class="tBtn" id="tAbil">ABILITY</button>
   <button class="tBtn" id="tInter">TALK</button>
 </div>
-<script type="module" src="src/main.js?v=5"></script>
+<script type="module">
+  // auto cache-buster: fresh main.js on every page load, no stale-script
+  // lottery (that was the "works, then breaks again after reload" bug)
+  const s = document.createElement('script');
+  s.type = 'module';
+  s.src = 'src/main.js?v=' + Date.now();
+  document.body.appendChild(s);
+</script>
 </body>
 </html>

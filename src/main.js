@@ -151,7 +151,7 @@ function drawSpriteScaled(name, x, y, size) {
 }
 // keyed images get swapped in as canvases once loaded
 for (const n of Object.keys(imgs)) {
-  imgs[n].addEventListener('load', () => { try { imgs[n] = keyOutBackground(imgs[n]); } catch (e) { /* keep original */ } });
+  imgs[n].addEventListener('load', () => { try { const c = keyOutBackground(imgs[n]); c.__real = true; imgs[n] = c; } catch (e) { /* keep original */ } });
 }
 
 // ---- class run frames derived FROM the AI portraits ----
@@ -207,17 +207,27 @@ function buildClassDirectionFrames() {
     const realFrame = (dir, f) => {
       const im = imgs[`char-${cls}-run-${dir}-${f}`];
       if (!im) return null;
-      // HTMLImageElement reports complete/naturalWidth; a canvas (keyed swap-in)
-      // has neither — its width/height are the truth. Both count as real frames.
-      if (im.tagName === 'CANVAS') return (im.width && im.height) ? im : null;
+      // A canvas counts as real ONLY if flagged real (set by the keyed swap of
+      // a real PNG, or when we insert a real frame); unflagged = fallback.
+      if (im.tagName === 'CANVAS') return (im.__real && im.width && im.height) ? im : null;
       return (im.complete && im.naturalWidth) ? im : null;
     };
     for (let f = 1; f <= 4; f++) {
       const stride = f % 2 === 1 ? 0.04 : -0.04;   // subtle per-frame squash
       const strideShift = (f === 1 || f === 3) ? 2 : -1;  // leg offset per frame
-      const realFront = realFrame('front', f);
-      imgs[`char-${cls}-run-front-${f}`] = realFront
-        || tinted(`player-run-front-${f}`) || mk(g => {
+      // ALL-OR-NOTHING per direction: if ANY of the 4 frames in a direction is
+      // a derived canvas (different padding/size than the real PNGs), the
+      // REAL frames must not be used either — mixing them makes the character
+      // visibly pump bigger/smaller every other frame (echo's grow/shrink bug).
+      const allReal = dir => [1, 2, 3, 4].every(g => realFrame(dir, g));
+      const useRealFront = allReal('front');
+      const useRealBack = allReal('back');
+      const useRealSide = allReal('side');
+      const realFront = useRealFront ? realFrame('front', f) : null;
+      if (realFront) { imgs[`char-${cls}-run-front-${f}`] = realFront; imgs[`char-${cls}-fb-run-front-${f}`] = realFront; }
+      // NEVER derive from the generic player frames (the old blue avatar) —
+      // always from the class's OWN portrait, with stride squash
+      imgs[`char-${cls}-fb-run-front-${f}`] = mk(g => {
         g.translate(W / 2, H); g.scale(1 + stride, 1 - stride); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
       });
       // the generated 'back' sets alternate true back views (even frames)
@@ -226,11 +236,12 @@ function buildClassDirectionFrames() {
       // REAL generated frames win, always. Tinted generic frames are only a
       // fallback while the real PNGs load. (Overwriting real frames with
       // tinted copies was the "works, then breaks again" bug.)
-      if (realFrame('back', f)) {
-        imgs[`char-${cls}-run-back-${f}`] = realFrame('back', f);
-      } else if (tinted(`player-run-back-${f}`)) {
-        imgs[`char-${cls}-run-back-${f}`] = tinted(`player-run-back-${f}`);
-      } else imgs[`char-${cls}-run-back-${f}`] = mk(g => {
+      // FALLBACKS live under their own '-fb' keys and NEVER overwrite the
+      // real frame's Image element — overwriting it killed its load-listener,
+      // so the real PNG never swapped in (the reload lottery bug).
+      const rf = useRealBack ? realFrame('back', f) : null;
+      if (rf) { imgs[`char-${cls}-run-back-${f}`] = rf; imgs[`char-${cls}-fb-run-back-${f}`] = rf; }
+      imgs[`char-${cls}-fb-run-back-${f}`] = mk(g => {
         if (backImg) {
           // real back sprite, scaled into the front box + stride bob
           const bw = backImg.naturalWidth || backImg.width, bh = backImg.naturalHeight || backImg.height;
@@ -238,18 +249,16 @@ function buildClassDirectionFrames() {
           g.drawImage(backImg, (W - bw * s) / 2, (H - bh * s) + strideShift, bw * s, bh * s);
         } else { g.translate(W, 0); g.scale(-1, 1); g.filter = 'brightness(0.75) contrast(1.1)'; g.drawImage(src, 0, 0); }
       });
-      if (realFrame('side', f)) {
-        imgs[`char-${cls}-run-side-${f}`] = realFrame('side', f);
-      } else if (tinted(`player-run-side-${f}`)) {
-        imgs[`char-${cls}-run-side-${f}`] = tinted(`player-run-side-${f}`);
-      } else imgs[`char-${cls}-run-side-${f}`] = mk(g => {
+      const rfS = useRealSide ? realFrame('side', f) : null;
+      if (rfS) { imgs[`char-${cls}-run-side-${f}`] = rfS; imgs[`char-${cls}-fb-run-side-${f}`] = rfS; }
+      else imgs[`char-${cls}-fb-run-side-${f}`] = mk(g => {
         if (sideImg) {
           // REAL side profile from its own sprite + per-frame stride offset
           const sw = sideImg.naturalWidth || sideImg.width, sh = sideImg.naturalHeight || sideImg.height;
           const s = Math.min(W / sw, H / sh);
           g.drawImage(sideImg, (W - sw * s) / 2, (H - sh * s) + (f % 2 ? strideShift : -strideShift * .5), sw * s, sh * s);
         } else {
-          // fallback: front squashed to 72% — reads as profile-ish
+          // fallback: class portrait squashed to 72% — reads as profile-ish
           g.translate(W / 2, 0); g.scale(0.72, 1); g.translate(-W / 2, 0); g.drawImage(src, 0, 0);
         }
       });
@@ -286,6 +295,35 @@ for (const cls of ['echo', 'magnet', 'dash']) {
     }
   }
 }
+// THE PERMANENT FIX for "works, then breaks again": poll until every real
+// class run frame has actually been swapped into imgs. The load-listeners
+// above can miss rebuilds (keyed canvas swap replaces the element they hang
+// on), and one missed rebuild leaves an identical-standstill fallback in all
+// 4 frames — the frozen-front-run bug. Polling makes the swap deterministic.
+let realFramePolls = 0;
+function pollRealFrames() {
+  let allReal = true;
+  for (const cls of ['echo', 'magnet', 'dash']) {
+    for (let f = 1; f <= 4; f++) {
+      for (const dir of ['side', 'back']) {
+        const n = `char-${cls}-run-${dir}-${f}`;
+        const im = imgs[n];
+        const isReal = im && (im.tagName === 'CANVAS'
+          ? !!im.__real
+          : (im.complete && im.naturalWidth > 0));
+        if (!isReal) allReal = false;
+      }
+    }
+  }
+  if (!allReal && realFramePolls++ < 200) {
+    try { buildClassDirectionFrames(); } catch (e) {}
+    setTimeout(pollRealFrames, 300);
+  }
+}
+pollRealFrames();
+// Once ALL real frames have landed, stop rebuilding: from this point the real
+// entries in imgs are only ever read, never overwritten by fallbacks, so the
+// animation can't regress after a reload (the 'works then breaks again' bug).
 
 // pick a sprite key: idle directional, or a 2-frame walk cycle when moving
 // walkT accumulates while moving; frame = 0/1 alternating
@@ -304,8 +342,18 @@ function spriteFor(base, facing, moving, walkT) {
       }
       if (moving) {
         const f4 = (Math.floor(walkT * 10) % 4) + 1;
-        const runKey = `${clsBase}-run-${facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side'}-${f4}`;
+        const dir = facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side';
+        const runKey = `${clsBase}-run-${dir}-${f4}`;
+        // real PNG frame first, derived fallback ('-fb') second — the fallback
+        // is only shown while the real frame is still downloading
         if (okImg(runKey)) return runKey;
+        const fbKey = `${clsBase}-fb-run-${dir}-${f4}`;
+        if (okImg(fbKey)) return fbKey;
+        // NOTHING below may show the generic old avatar while the player's
+        // class is chosen — return the class portrait with correct facing
+        // rather than the blue tracksuit, no matter what.
+        if (facing === 'up' && okImg(clsBase + '-back')) return clsBase + '-back';
+        if (okImg(clsBase)) return clsBase;
       }
       if (facing === 'up' && okImg(clsBase + '-back')) return clsBase + '-back';
       if (okImg(clsBase)) return clsBase;
@@ -3790,7 +3838,7 @@ window.__modStage = 'q1';
       if (player.moving) {
         // lean tilt only for classes without real side-run frames — echo has
         // the user's python 8-frame side cycle, tilting that looks broken
-        const hasRealSide = window.__selectedChar === 'echo' && (player.facing === 'left' || player.facing === 'right');
+        const hasRealSide = (player.facing === 'left' || player.facing === 'right');
         const lean = hasRealSide ? 0 : (player.facing === 'left' ? -0.09 : player.facing === 'right' ? 0.09 : 0);
         const runBob = Math.abs(Math.sin(player.walkT * 10)) * 2;
         ctx.translate(player.x, player.y);
