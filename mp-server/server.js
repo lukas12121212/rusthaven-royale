@@ -38,7 +38,10 @@ const server = http.createServer((req, res) => {
       const roster = [...m.players].map(id => players.get(id)).filter(Boolean);
       const alive = roster.filter(p => p.hp > 0).length;
       if (!roster.length || (now - m.startedAt > 30 * 60000)) { matches.delete(matchId); continue; }
-      live.push({ id: matchId.slice(-4), players: roster.length, alive, age: Math.round((now - m.startedAt) / 1000) });
+      const names = roster.filter(p => p.hp > 0).slice(0, 6).map(p => p.name);
+      const kls = ['echo', 'magnet', 'dash'];
+      const rosterList = roster.slice(0, 8).map(p => ({ name: p.name, cls: kls.includes(p.cls) ? p.cls : 'echo', alive: p.hp > 0 }));
+      live.push({ id: matchId.slice(-4), players: roster.length, alive, age: Math.round((now - m.startedAt) / 1000), names, roster: rosterList });
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: true, players: players.size, matches: matches.size, lobbies: lobbyCounts, live }));

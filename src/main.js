@@ -521,9 +521,16 @@ window.__startCoop = () => {
       const size = k.replace('coop', '').replace('pvp', '');
       return `<div style="color:#c8a0f0">⏳ ${v} in queue · ${label} ${size}</div>`;
     }).join('');
-    const matchBits = live.map(m =>
-      `<div style="margin:3px 0;color:#9ad0e8">⚔ match #${m.id} — ${m.players} in · ${m.alive} alive · ${m.age < 90 ? m.age + 's' : Math.floor(m.age / 60) + 'm'} old</div>`
-    ).join('');
+    const matchBits = live.map(m => {
+      const heads = (m.roster || []).map(r =>
+        `<span style="display:inline-block;margin:1px 2px;padding:1px 5px;border-radius:6px;font-size:10.5px;` +
+        (r.alive ? 'background:#1d2a14;color:#8be26a' : 'background:#2a1414;color:#a06a6a;text-decoration:line-through') +
+        `">${r.cls === 'magnet' ? '🪝' : r.cls === 'dash' ? '💨' : '⏪'} ${r.name}</span>`
+      ).join('');
+      return `<div style="margin:6px 0;padding:6px 8px;background:rgba(20,14,8,0.7);border:1px solid #4a3a24;border-radius:9px">` +
+        `<div style="color:#e8c04a;font-weight:bold">⚔ match #${m.id} — ${m.players} in · ${m.alive} alive · ${m.age < 90 ? m.age + 's' : Math.floor(m.age / 60) + 'm'} old</div>` +
+        `<div style="margin-top:4px;line-height:1.7">${heads}</div></div>`;
+    }).join('');
     list.innerHTML =
       (live.length
         ? matchBits
