@@ -17,6 +17,7 @@ export const BR = {
   aliveCount: 12,
   killFeed: [],        // {text, t}
   rank: 0,             // player placement on death/win
+  spectating: false,   // true after death: ghost camera follows the survivors
   dmgCooldown: 0,
 };
 
@@ -53,6 +54,7 @@ export function brStart() {
   BR.graceT = BR.GRACE_LEN;
   BR.killFeed = [];
   BR.rank = 0;
+  BR.spectating = false;   // fresh match: you're a fighter again, not a ghost
   BR.aliveCount = 12;
   // the zone exists from the drop so you can always SEE where it will close
   // during the looting phase (it only starts shrinking once grace ends)
@@ -241,7 +243,12 @@ function killFighter(f, api, by) {
     if (BR.mode === 'coop') {
       if (living.length === 0) { BR.phase = 'won'; api.onWin(); }   // squad sweep
     } else if (BR.aliveCount <= 1) {
-      BR.phase = 'won'; api.onWin();
+      // match over — the last fighter standing wins. If the PLAYER is the one
+      // alive: victory royale. If the player is dead (spectating): the bot
+      // wins, and the spectator sees who took the crown.
+      BR.phase = 'won';
+      if (living[0] && living[0].isPlayer !== false && !BR.spectating) api.onWin();
+      else api.onSpectateEnd(living[0]);
     }
   }
 }
@@ -249,6 +256,7 @@ function killFighter(f, api, by) {
 export function brPlayerKilledBy(api, by) {
   BR.rank = BR.aliveCount; // current alive count = your placement
   BR.phase = 'lost';
+  BR.spectating = true;    // stay in the match as a ghost — watch it end
   api.onPlayerDeath(by);
 }
 

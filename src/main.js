@@ -428,7 +428,13 @@ function brApi() {
       SFX.down();
     },
     onPlayerDeath: (by) => {
-      qtoast(`☠ DOWNED by ${by} — rank #${BR.rank} of 12. Press R to run it back.`, 'ambush');
+      qtoast(`☠ DOWNED by ${by} — rank #${BR.rank} of 12. SPECTATING — watch the match end, or press R to restart.`, 'ambush');
+    },
+    // spectator mode: the match kept going after you died — this fires when
+    // the last two AIs finish the job and a bot takes the crown
+    onSpectateEnd: (winner) => {
+      qtoast(`🏆 ${winner ? winner.name : 'A bot'} wins the royale — you placed #${BR.rank}. Press R for a rematch.`, 'ambush');
+      SFX.down();
     },
     onWin: () => {
       qtoast('👑 #1 VICTORY ROYALE — DROVIK IS YOURS!', 'artifact');
@@ -2981,6 +2987,24 @@ function update(dt) {
   }
   if (dialogOpen) return;
 
+  // SPECTATOR: after dying in the royale you're a ghost — no moving, no
+  // attacking, no picking up loot. The camera just watches the survivors.
+  if (BR.spectating) {
+    const alive = BR.fighters.filter(f => f.alive);
+    if (alive.length) {
+      let best = alive[0], bd = 1e9;
+      for (const f of alive) { const d = Math.hypot(f.x - player.x, f.y - player.y); if (d < bd) { bd = d; best = f; } }
+      // gentle glide toward the action, not a snap
+      player.x += (best.x - player.x) * Math.min(1, dt * 1.5);
+      player.y += (best.y - player.y) * Math.min(1, dt * 1.5);
+    }
+    for (const f of floats) { f.life -= dt; f.y -= 30 * dt; }
+    floats = floats.filter(f => f.life > 0);
+    trauma = Math.max(0, trauma - dt * 1.6);
+    updateUI();
+    return;
+  }
+
   player.punchCd = Math.max(0, player.punchCd - dt);
   player.punchAnim = Math.max(0, player.punchAnim - dt);
   player.kickCd = Math.max(0, player.kickCd - dt);
@@ -3316,7 +3340,8 @@ function update(dt) {
     }
   }
   if (player.hp <= 0) {
-    // royale: HP 0 = you're downed (rank = alive count). Story: clinic respawn.
+    // royale: HP 0 = you're downed for good — SPECTATOR mode, no respawn.
+    // You drift above the map and watch the rest of the match; R restarts.
     if (BR.active) {
       player.hp = 1; // keep positive so this only fires once
       brPlayerKilledBy(brApi(), 'your wounds');
@@ -4809,7 +4834,7 @@ function backToStartScreen() {
   confRun = false;
   // reset match state
   started = false;
-  BR.active = false; BR.phase = 'idle'; BR.fighters = []; BR.aliveCount = 12; BR.killFeed = []; BR.rank = 0;
+  BR.active = false; BR.phase = 'idle'; BR.fighters = []; BR.aliveCount = 12; BR.killFeed = []; BR.rank = 0; BR.spectating = false;
   lootDrops.length = 0; gunBullets = []; glBullets = []; glBlasts = []; glDrops = []; heldGL = null;
   player.hp = player.maxHp;
   // show the intro/character select again + restart the menu track
