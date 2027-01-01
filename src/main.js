@@ -684,6 +684,7 @@ function hurtPlayer(dmg, dx = 0, dy = 0) {
 }
 function brZoneHurtPlayer(dt) {
   if (!BR.active || BR.phase !== 'fight') return; // grace = safe, zone is preview only
+  if (BR.spectating) return; // ghosts don't burn — no more screen shake after death
   const z = BR.zone;
   const d = Math.hypot(player.x - z.cx, player.y - z.cy);
   if (d > z.r) {
@@ -3042,8 +3043,8 @@ function update(dt) {
   }
   moveEntity(player, dx * player.speed * spMult * dt, dy * player.speed * spMult * dt);
 
-  // fire damage: standing in a campfire tile burns 5 HP/s
-  {
+  // fire damage: standing in a campfire tile burns 5 HP/s (skipped as a ghost)
+  if (!BR.spectating) {
     const ftx = Math.floor(player.x / TILE), fty = Math.floor((player.y - 8) / TILE);
     if (map[fty * MAP_W + ftx] === 28) {
       player.hp -= 5 * dt;
