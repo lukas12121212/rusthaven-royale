@@ -1003,7 +1003,7 @@ const GUNS = [
   { id: 'uzi',     name: 'Uzi',         ammo: 36, dmg: 6,  rate: 0.16, speed: 560, spread: 0.22, burst: 8, color: '#4a4a55', len: 9,  auto: true },
   { id: 'ak47',    name: 'AK-47',       ammo: 30, dmg: 12, rate: 0.18, speed: 640, spread: 0.10, burst: 10, color: '#7a5a34', len: 13, rifle: true, auto: true },
   { id: 'm5',      name: 'M5 Carbine',  ammo: 24, dmg: 8,  rate: 0.20, speed: 700, spread: 0.13, burst: 10, color: '#3e4a32', len: 14, rifle: true, auto: true },
-  { id: 'shotgun', name: 'Shotgun',     ammo: 8,  dmg: 5,  rate: 1.0,  speed: 480, spread: 0.42, burst: 5, color: '#6e4a2a', len: 15, rifle: true, shotgun: true },
+  { id: 'shotgun', name: 'Shotgun',     ammo: 8,  dmg: 7,  rate: 1.0,  speed: 480, spread: 0.38, burst: 6, color: '#6e4a2a', len: 15, rifle: true, shotgun: true },
 ];
 let heldGun = null;     // {gun, ammo} — rounds remaining
 let gunBullets = [];    // {x,y,vx,vy,life,dmg}
@@ -1155,14 +1155,17 @@ function fireGun() {
   const ky = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
   if (kx || ky) { const d = Math.hypot(kx, ky); ax = kx / d; ay = ky / d; }
   const base = Math.atan2(ay, ax);
-  // one trigger pull = ONE bullet down the barrel. Full-auto guns keep firing
-  // while F is held (the key-repeat loop calls fireGun every frame), so the
-  // AK/M5/Uzi stream one round after another at their own rate; the handgun
-  // taps single shots. No more invisible mega-bursts per press.
-  const shots = 1;
+  // one trigger pull = ONE bullet down the barrel — EXCEPT the shotgun, which
+  // throws a wide spray of pellets in one blast (that's what a shotgun IS).
+  // Full-auto guns keep firing while F is held; the handgun taps single shots.
+  const shots = g.shotgun ? Math.min(g.burst, heldGun.ammo) : 1;
   heldGun.ammo -= shots;
   for (let i = 0; i < shots; i++) {
-    const a = base + (Math.random() - .5) * 2 * g.spread;
+    // shotgun: pellets fan evenly across the spread cone (+ a little jitter);
+    // normal guns: single round with a random jitter inside the cone
+    const fan = g.shotgun ? (i / (shots - 1) - .5) * 2 * g.spread + (Math.random() - .5) * .04
+                          : (Math.random() - .5) * 2 * g.spread;
+    const a = base + fan;
     gunBullets.push({ x: player.x + ax * 14, y: player.y - 20 + ay * 14, vx: Math.cos(a) * g.speed, vy: Math.sin(a) * g.speed, life: .9, dmg: g.dmg });
   }
   if (heldGun.ammo <= 0) addFloat(player.x, player.y - 60, 'OUT OF AMMO!', '#d05050');
