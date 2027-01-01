@@ -26,7 +26,7 @@ export const buildings = [
   // [x, y, w, h, wallColor, roofColor, label, doorTileOffset]
   { x: 10, y: 8,  w: 7, h: 5, wall: P.plaster,  roof: P.roofBlue,  label: 'DUSTY LOAF BAKERY',    door: [13, 12] },
   { x: 24, y: 6,  w: 8, h: 6, wall: P.brick,    roof: P.roof,      label: 'IRONHIDE GARAGE',      door: [28, 11] },
-  { x: 40, y: 9,  w: 6, h: 4, wall: P.plaster,  roof: P.roof,      label: 'RUSTHAVEN CLINIC',     door: [43, 12] },
+  { x: 40, y: 9,  w: 6, h: 4, wall: P.plaster,  roof: P.roof,      label: 'DROVIK CLINIC',     door: [43, 12] },
   { x: 55, y: 7,  w: 9, h: 6, wall: P.plaster,  roof: P.roofBlue,  label: 'MAYOR HALL',           door: [59, 12] },
   { x: 70, y: 6,  w: 7, h: 5, wall: P.brick,    roof: P.roof,      label: 'COPPER CUP DINER',     door: [73, 10] },
   { x: 12, y: 22, w: 8, h: 7, wall: P.brick,    roof: P.roof,      label: 'THE RUSTY NAIL BAR',   door: [16, 28] },

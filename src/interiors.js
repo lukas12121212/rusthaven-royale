@@ -33,7 +33,7 @@ export const INTERIORS = {
     label: 'Whiskey, secrets, and a man who saw your brother.',
   },
   clinic: {
-    name: 'Rusthaven Clinic', w: 11, h: 8, floor: '#b8b8ac', wall: '#8a9a8a',
+    name: 'Drovik Clinic', w: 11, h: 8, floor: '#b8b8ac', wall: '#8a9a8a',
     props: [
       { kind: 'counter', x: 4, y: 2, w: 4 },
       { kind: 'bed', x: 2, y: 4 }, { kind: 'bed', x: 4, y: 4 }, { kind: 'bed', x: 6, y: 4 },

@@ -1,5 +1,5 @@
 // ============================================================
-// br.js — "Rusthaven Royale" battle-royale mode
+// br.js — "Drovik Kings" battle-royale mode
 // 12 fighters (you + 11 AI). 5-minute grace: nobody can attack,
 // everyone farms levels/gear. Then the zone shrinks; outside it
 // you burn. Gear decides the endgame. Last one standing wins.

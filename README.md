@@ -1,4 +1,4 @@
-# 🏙️ Rusthaven Kings — free browser battle royale
+# 🏙️ Drovik Kings — free browser battle royale
 
 > **▶ PLAY NOW: [lukas12121212.github.io/rusthaven-royale](https://lukas12121212.github.io/rusthaven-royale/)**
 
@@ -10,7 +10,7 @@ A fast 16-bit top-down battle royale that runs in any browser — desktop, lapto
 
 ## 🎮 How it works
 
-**12 fighters drop into the town of Rusthaven.** You get 30 seconds to loot — grab guns, ammo, armor and coins while the peace holds. Then the zone starts closing in: it shrinks every 14 seconds in the late game and burns anyone caught outside. **Last one standing wins.**
+**12 fighters drop into the town of Drovik.** You get 30 seconds to loot — grab guns, ammo, armor and coins while the peace holds. Then the zone starts closing in: it shrinks every 14 seconds in the late game and burns anyone caught outside. **Last one standing wins.**
 
 - **3 fighters, 3 playstyles:**
 

@@ -386,7 +386,7 @@ if (window.__inlineSoloStarted && !started) {
 }
 // Battle Royale is the only mode now — story content stays dormant.
 
-// ================= BATTLE ROYALE (Rusthaven Royale) =================
+// ================= BATTLE ROYALE (Drovik Kings) =================
 // 12 fighters, 5-min grace to level up, then the zone shrinks and the
 // last one standing wins. AI opponents for now; online PvP can layer on.
 function brMkFighter(o) {
@@ -431,7 +431,7 @@ function brApi() {
       qtoast(`☠ DOWNED by ${by} — rank #${BR.rank} of 12. Press R to run it back.`, 'ambush');
     },
     onWin: () => {
-      qtoast('👑 #1 VICTORY ROYALE — RUSTHAVEN IS YOURS!', 'artifact');
+      qtoast('👑 #1 VICTORY ROYALE — DROVIK IS YOURS!', 'artifact');
       SFX.quest();
       window.__victory();
     },
@@ -775,7 +775,7 @@ const DOOR_INTERIORS = {
   'DUSTY LOAF BAKERY': 'bakery',
   'COPPER CUP DINER': 'diner',
   'THE RUSTY NAIL BAR': 'bar',
-  'RUSTHAVEN CLINIC': 'clinic',
+  'DROVIK CLINIC': 'clinic',
   'OLD MINING MUSEUM': 'museum',
   "TOP T'S FLAT": 'flat',
   'IRONHIDE GARAGE': 'garage',
@@ -898,7 +898,7 @@ let sledgeDefeated = false, sledgePaid = false;
 window.__modStage = 'bandits';
 const bandits = [];
 const BANDIT_SPOTS = [[14, 60],[16, 44],[80, 46],[10, 26],[86, 8],[30, 63],[96, 40],[70, 61],[20, 20],[92, 30]];
-const BANDIT_SHOUTS = ['Your purse or your teeth!', 'Fresh meat, stranger!', 'Rusthaven tax! Pay up!', 'Wrong alley, friend.', 'Oy! Wallet. NOW.'];
+const BANDIT_SHOUTS = ['Your purse or your teeth!', 'Fresh meat, stranger!', 'Drovik tax! Pay up!', 'Wrong alley, friend.', 'Oy! Wallet. NOW.'];
 const TAUNTS = ['Is that all?!', 'You hit like my granny!', 'Come closer, coward!', 'I barely felt that!'];
 for (let i = 0; i < BANDIT_SPOTS.length; i++) {
   const [bx, by] = BANDIT_SPOTS[i];

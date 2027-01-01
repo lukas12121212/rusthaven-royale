@@ -50,10 +50,10 @@ export const NPCS = [
   {
     id: 'agatha', name: 'Granny Agatha, Keeper of Names', color: '#e8c04a',
     x: 21, y: 37,
-    greet: "Come closer, child, my eyes are gone but my ears are not. Three nights now someone has been TAKEN from Rusthaven. First the baker's boy, then the ferryman's daughter, last night Widow Cane's son. I write down every name this town loses. You will bring them back to me.",
+    greet: "Come closer, child, my eyes are gone but my ears are not. Three nights now someone has been TAKEN from Drovik. First the baker's boy, then the ferryman's daughter, last night Widow Cane's son. I write down every name this town loses. You will bring them back to me.",
     quest2: { id: 'scrapbook', title: 'The Franco Scrapbook', desc: 'Agatha kept every scrap your brother left: visit the Bakery, the Pawn Shop, and the Railway Depot, and each one holds a piece of his trail east.', kind: 'good', reward: 6 },
     give: null,
-    quest: { id: 'abductions', title: 'EPIC: The Vanishing Three', desc: 'People are being snatched from Rusthaven. Question the diner, the bar, and the sheriff\'s board for who saw what. (Walk to each marked door.)', kind: 'good', reward: 8 },
+    quest: { id: 'abductions', title: 'EPIC: The Vanishing Three', desc: 'People are being snatched from Drovik. Question the diner, the bar, and the sheriff\'s board for who saw what. (Walk to each marked door.)', kind: 'good', reward: 8 },
   },
   {
     id: 'ash', name: 'Mr. Ash, Gray Syndicate Boss', color: '#c05a8a',
@@ -80,7 +80,7 @@ export const NPCS = [
   {
     id: 'widow', name: 'Widow Cane', color: '#b088a8',
     x: 34, y: 50,
-    greet: "They took my son into the darkstone camps. A green-jacketed man tried to STOP them. I saw him knocked down, I saw them drag HIM too — different camp, the dusk-worshippers. You kill the men who hold my boy, and I'll tell every mother in Rusthaven what you did.",
+    greet: "They took my son into the darkstone camps. A green-jacketed man tried to STOP them. I saw him knocked down, I saw them drag HIM too — different camp, the dusk-worshippers. You kill the men who hold my boy, and I'll tell every mother in Drovik what you did.",
     give: null,
     quest: { id: 'widow_vengeance', title: 'Blood for the Widow', desc: 'Cut down 5 Dusk Kings in the south-east camp. The Widow counts every one from her window.', kind: 'choice', reward: 5 },
   },
@@ -94,7 +94,7 @@ export const NPCS = [
 ];
 
 export const ARTIFACTS = {
-  witness_ledger: { name: "Agatha's Ledger", desc: 'Every name Rusthaven lost, in one handwriting. The crews fear it.' },
+  witness_ledger: { name: "Agatha's Ledger", desc: 'Every name Drovik lost, in one handwriting. The crews fear it.' },
   ember_charm:  { name: 'Ember Charm',   desc: '+ Light path. Heal nearby allies when karma is good.' },
   field_diode:  { name: 'Field Diode',   desc: '+ Reflects some damage back at attackers.' },
   whisper_shard:{ name: 'Whisper Shard', desc: 'Reveals where Franco was last seen (quest ping).' },
@@ -105,7 +105,7 @@ export const ARTIFACTS = {
 };
 
 export const KARMA = {
-  goodTitle: ['Stranger', 'Helpful Soul', 'Good Samaritan', 'Town Guardian', 'Rusthaven Saint'],
+  goodTitle: ['Stranger', 'Helpful Soul', 'Good Samaritan', 'Town Guardian', 'Drovik Saint'],
   badTitle:  ['Troublemaker', 'Shady Character', 'Reckless', 'Menace', 'Dark Matter Wielder'],
 };
 // Interior rooms. Each is entered through a door tile on the overworld and

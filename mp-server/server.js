@@ -1,5 +1,5 @@
 // ============================================================
-// server.js — Rusthaven Royale multiplayer server
+// server.js — Drovik Kings multiplayer server
 // WebSocket relay: matches, matchmaking queue, 12 slots.
 // Run: node server.cjs  (PORT env, default 8080)
 // ============================================================
@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({ ok: true, players: players.size, matches: matches.size, lobbies: lobbyCounts }));
   }
   res.writeHead(200, { 'Content-Type': 'text/plain' });
-  res.end('Rusthaven Royale multiplayer server');
+  res.end('Drovik Kings multiplayer server');
 });
 
 // ---- websocket (no deps: minimal RFC6455 impl) ----
@@ -305,4 +305,4 @@ setInterval(() => {
   }
 }, TICK_MS);
 
-server.listen(PORT, () => console.log(`Rusthaven Royale server on :${PORT}`));
+server.listen(PORT, () => console.log(`Drovik Kings server on :${PORT}`));
