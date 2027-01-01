@@ -2559,6 +2559,8 @@ function defeatAsh() {
 window.__selectedChar = localStorage.getItem('rusthaven_char') || 'echo';
 // character select wiring: click on the cards, or 1/2/3 / ←→ on the start screen
 let charSel = window.__selectedChar;
+// a skill clicked before this async module loaded was stored inline — honor it
+if (window.__pendingChar && ['echo','magnet','dash'].includes(window.__pendingChar)) charSel = window.__pendingChar;
 function applyCharSel() {
   document.querySelectorAll('.charcard').forEach(c => c.classList.toggle('sel', c.dataset.char === charSel));
   window.__selectedChar = charSel;
@@ -2576,10 +2578,16 @@ function charSelectKey(key) {
   applyCharSel();
   return true;
 }
-window.addEventListener('DOMContentLoaded', () => {
+// card wiring: the module is injected ASYNC by the cache-buster, so
+// DOMContentLoaded has usually ALREADY fired by now — wiring must run
+// immediately (that stale listener was the "clicking a skill does nothing,
+// in-game is always speed" bug)
+function wireCharCards() {
   document.querySelectorAll('.charcard').forEach(c => c.onclick = () => { charSel = c.dataset.char; applyCharSel(); });
   applyCharSel();
-});
+}
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', wireCharCards);
+else wireCharCards();
 window.__charSelectKey = charSelectKey;   // used by the start-screen keydown branch
 let echoTrail = [];       // ring buffer of {x,y,t} for the rewind
 let charCd = 0;           // ability cooldown

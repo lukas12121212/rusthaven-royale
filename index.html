@@ -282,6 +282,13 @@
   document.addEventListener('pointerdown', e => {
     const el = e.target.closest('.modebtn, .charcard, .tBtn');
     window.__pressFlash(el);
+    // remember skill-tree clicks that happen BEFORE the async game module
+    // loads — otherwise the pick is silently lost ("it always stays speed")
+    const card = e.target.closest('.charcard');
+    if (card && card.dataset.char) {
+      window.__pendingChar = card.dataset.char;
+      try { localStorage.setItem('rusthaven_char', card.dataset.char); } catch (_) {}
+    }
   });
   if ($id('musicBtn')) $id('musicBtn').onclick = () => window.__musicBtnClick && window.__musicBtnClick();
   if ($id('musicSkip')) $id('musicSkip').onclick = () => window.__musicNext && window.__musicNext();
