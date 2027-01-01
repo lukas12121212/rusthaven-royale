@@ -206,7 +206,11 @@ function buildClassDirectionFrames() {
     // NEVER overwrite it with a squash-derived copy — that killed the run cycle
     const realFrame = (dir, f) => {
       const im = imgs[`char-${cls}-run-${dir}-${f}`];
-      return im && im.complete && im.naturalWidth ? im : null;
+      if (!im) return null;
+      // HTMLImageElement reports complete/naturalWidth; a canvas (keyed swap-in)
+      // has neither — its width/height are the truth. Both count as real frames.
+      if (im.tagName === 'CANVAS') return (im.width && im.height) ? im : null;
+      return (im.complete && im.naturalWidth) ? im : null;
     };
     for (let f = 1; f <= 4; f++) {
       const stride = f % 2 === 1 ? 0.04 : -0.04;   // subtle per-frame squash
