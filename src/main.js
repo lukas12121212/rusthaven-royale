@@ -727,13 +727,32 @@ function brDrawFighters() {
     // shadow + body + nameplate + hp bar
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.beginPath(); ctx.ellipse(f.x, f.y + 4, 11, 5, 0, 0, 7); ctx.fill();
-    // bots run with their class's tinted frames, facing the player-ish
+    // bots run with their class's frames, facing their actual movement
+    // direction (they used to stare at the camera forever)
     if (f.cls) {
-      const dir = 'front';
-      const f4 = (Math.floor(performance.now() / 100) % 4) + 1;
+      // direction from last movement: br.js stores wander/chase deltas via
+      // moveFighter, so infer facing from position history (cheap + robust)
+      const mdx = f.x - (f._px ?? f.x), mdy = f.y - (f._py ?? f.y);
+      f._px = f.x; f._py = f.y;
+      let dir = 'front';
+      if (Math.abs(mdx) > Math.abs(mdy)) dir = 'side';
+      else if (mdy < -0.05) dir = 'back';
+      else if (mdy > 0.05) dir = 'front';
+      else if (dir === 'front' && f._dir) dir = f._dir;
+      f._dir = dir;
+      const moving = Math.hypot(mdx, mdy) > 0.02;
+      const f4 = (Math.floor(performance.now() / (moving ? 100 : 220)) % 4) + 1;
       const runKey = `char-${f.cls}-run-${dir}-${f4}`;
-      if (okImg(runKey)) drawSpriteScaled(runKey, f.x - 28, f.y - 28, 56);
+      const idleKey = `char-${f.cls}-idle-${dir}-${(Math.floor(performance.now() / 350) % 4) + 1}`;
+      // side frames only exist facing right — heading left we mirror.
+      // drawSpriteScaled centers on x, so mirroring around 2*f.x keeps it aligned.
+      const flip = dir === 'side' && mdx < 0;
+      if (flip) { ctx.save(); ctx.translate(Math.round(2 * f.x), 0); ctx.scale(-1, 1); }
+      if (moving && okImg(runKey)) drawSpriteScaled(runKey, f.x - 28, f.y - 28, 56);
+      else if (okImg(idleKey)) drawSpriteScaled(idleKey, f.x - 28, f.y - 28, 56);
+      else if (okImg(runKey)) drawSpriteScaled(runKey, f.x - 28, f.y - 28, 56);
       else drawSpriteScaled('char-' + f.cls, f.x - 28, f.y - 28, 56);
+      if (flip) ctx.restore();
     } else drawSpriteScaled('enemy', f.x - 28, f.y - 28, 56);
     if (f.hitFlash > 0) {
       ctx.globalAlpha = Math.min(1, f.hitFlash * 6);
@@ -1432,7 +1451,34 @@ function drawAmbientBack() {
     }
   }
 }
+// camera helpers for ambient spawns (used inside drawAmbientFront)
+function camX0() { return Math.max(0, Math.min(W - canvas.width / scale, player.x - canvas.width / scale / 2)); }
+function camY0() { return Math.max(0, Math.min(H - canvas.height / scale, player.y - canvas.height / scale / 2)); }
 function drawAmbientFront() {
+  // birds: small flocks crossing the sky high above the rooftops — the town
+  // feels watched-over and alive. 1-3 birds at a time, drifting across.
+  if (!ambient.birds) ambient.birds = [];
+  if (ambient.birds.length < 3 && Math.random() < 0.006) {
+    const fromLeft = Math.random() < 0.5;
+    ambient.birds.push({
+      x: fromLeft ? camX0() - 30 : camX0() + canvas.width / scale + 30,
+      y: camY0() + 40 + Math.random() * (canvas.height / scale * 0.4),
+      vx: (fromLeft ? 1 : -1) * (40 + Math.random() * 30),
+      vy: (Math.random() - 0.5) * 12,
+      ph: Math.random() * 7,
+    });
+  }
+  for (const b of ambient.birds) {
+    b.x += b.vx * 0.016; b.y += b.vy * 0.016;
+    const flap = Math.sin(performance.now() / 90 + b.ph);
+    ctx.strokeStyle = 'rgba(40,32,24,0.65)'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(b.x - 5, b.y - flap * 3);
+    ctx.lineTo(b.x, b.y + 1);
+    ctx.lineTo(b.x + 5, b.y - flap * 3);
+    ctx.stroke();
+  }
+  ambient.birds = ambient.birds.filter(b => b.x > camX0() - 80 && b.x < camX0() + canvas.width / scale + 80);
   // leaves swirling on the wind
   for (const l of ambient.leaves) {
     ctx.save();
@@ -3609,6 +3655,11 @@ function draw() {
     wallG.addColorStop(1, shade(b.wall, -18));
     ctx.fillStyle = wallG;
     ctx.fillRect(bx, by + ROOF_H, bw, bh - ROOF_H);
+    // wall texture: faint brick courses so plaster walls aren't dead flat
+    ctx.strokeStyle = 'rgba(0,0,0,0.05)'; ctx.lineWidth = 1;
+    for (let byy = by + ROOF_H + 14; byy < by + bh - 12; byy += 12) {
+      ctx.beginPath(); ctx.moveTo(bx + 2, byy); ctx.lineTo(bx + bw - 2, byy); ctx.stroke();
+    }
     // siding seams every tile-ish
     ctx.strokeStyle = 'rgba(0,0,0,0.09)'; ctx.lineWidth = 1;
     for (let i = 1; i < b.w * 2; i++) {
@@ -3622,16 +3673,29 @@ function draw() {
     ctx.fillRect(bx, by + bh - 10, bw, 2);
     // ---- ROOF: overhanging eaves, ridge highlight, two-tone shingles ----
     const EAVE = 6; // roof pokes out past the walls
-    ctx.fillStyle = b.roof;
+    // hip-roof shading: vertical gradient (light ridge -> dark eave) so the
+    // roof reads as a slanted surface instead of a flat colored slab
+    const roofG = ctx.createLinearGradient(0, by - EAVE, 0, by + ROOF_H);
+    roofG.addColorStop(0, shade(b.roof, 26));
+    roofG.addColorStop(0.45, b.roof);
+    roofG.addColorStop(1, shade(b.roof, -30));
+    ctx.fillStyle = roofG;
     ctx.fillRect(bx - EAVE, by - EAVE, bw + EAVE * 2, ROOF_H + EAVE);
-    // shingle rows
-    for (let ry = by - EAVE + 8; ry < by + ROOF_H; ry += 9) {
+    // shingle rows: offset per row like real staggered shingles
+    for (let ry = by - EAVE + 8, row = 0; ry < by + ROOF_H; ry += 9, row++) {
       ctx.fillStyle = 'rgba(0,0,0,0.13)';
       ctx.fillRect(bx - EAVE, ry, bw + EAVE * 2, 2.5);
+      // staggered shingle tabs
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      for (let sx3 = bx - EAVE + (row % 2 ? 0 : 7); sx3 < bx + bw + EAVE; sx3 += 14) {
+        ctx.fillRect(sx3, ry - 9, 1.5, 9);
+      }
     }
-    // ridge highlight along the top
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    // ridge highlight along the top + warm sun-kissed edge
+    ctx.fillStyle = 'rgba(255,255,255,0.20)';
     ctx.fillRect(bx - EAVE, by - EAVE, bw + EAVE * 2, 5);
+    ctx.fillStyle = 'rgba(255,214,150,0.12)';
+    ctx.fillRect(bx - EAVE, by - EAVE + 5, bw + EAVE * 2, 2);
     // eave shadow line on the wall
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(bx, by + ROOF_H, bw, 7);
@@ -3648,17 +3712,30 @@ function draw() {
     ctx.fillRect(dx + TILE - 16, dy + TILE / 2, 2.5, 2.5);          // handle
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fillRect(dx + 4, dy + TILE - 2, TILE - 8, 3);               // step
-    // ---- WINDOWS on the wall row: lit glow, frame, cross muntin ----
+    // ---- WINDOWS on the wall row: lit glow, frame, cross muntin.
+    // Flicker: each window has a slow warm pulsing, like someone inside —
+    // deterministic per building so it never strobes.
     for (let wx = b.x + 1; wx < b.x + b.w - 1; wx++) {
       const isDoorCol = (wx === b.door[0]);
       if ((wx - b.x) % 2 !== 0 || isDoorCol) continue;              // every other tile, skip door
       const px2 = wx * TILE + 6, py2 = by + ROOF_H + 16;
+      const flick = 0.30 + Math.sin(performance.now() / 900 + (wx * 7 + b.x) ) * 0.10;
+      // window sill: tiny ledge under the frame
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(px2 - 3, py2 + TILE - 24, TILE - 2, 3);
       ctx.fillStyle = '#2b2620';
       ctx.fillRect(px2 - 2, py2 - 2, TILE - 8, TILE - 20);          // frame
       ctx.fillStyle = P.glass;
       ctx.fillRect(px2, py2, TILE - 12, TILE - 24);                 // pane
-      ctx.fillStyle = 'rgba(255,240,180,0.35)';                     // warm interior glow
-      ctx.fillRect(px2 + 1, py2 + 1, TILE - 14, (TILE - 24) / 2);
+      // warm interior glow — brighter in the lower half (lamplight pools)
+      const wg = ctx.createLinearGradient(0, py2, 0, py2 + (TILE - 24));
+      wg.addColorStop(0, `rgba(255,240,180,${flick * 0.55})`);
+      wg.addColorStop(1, `rgba(255,220,140,${flick})`);
+      ctx.fillStyle = wg;
+      ctx.fillRect(px2 + 1, py2 + 1, TILE - 14, TILE - 26);
+      // lamplight spilling onto the ground under the window
+      ctx.fillStyle = `rgba(255,214,150,${flick * 0.10})`;
+      ctx.beginPath(); ctx.ellipse(px2 + (TILE - 12) / 2, py2 + TILE + 2, TILE * 0.55, 6, 0, 0, 7); ctx.fill();
       ctx.strokeStyle = '#2b2620'; ctx.lineWidth = 1.5;             // cross muntin
       ctx.beginPath();
       ctx.moveTo(px2 + (TILE - 12) / 2, py2); ctx.lineTo(px2 + (TILE - 12) / 2, py2 + TILE - 24);
@@ -3805,6 +3882,9 @@ window.__modStage = 'q1';
       ctx.fillRect(f.x - 8, f.y - 10 - fbob, 16, 3);              // belt
       ctx.fillStyle = '#c8b088';
       ctx.fillRect(f.x - 2, f.y - 10 - fbob, 4, 3);               // buckle
+      // cast shadow under the tunic: a soft dark ellipse so citizens stand ON the ground
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath(); ctx.ellipse(f.x, f.y + 1, 9, 3, 0, 0, 7); ctx.fill();
       // arms swinging with the walk
       ctx.fillStyle = f.panic > 0 ? '#d8922a' : f.c;
       ctx.fillRect(f.x - 11, f.y - 24 - fbob + walkPhase * 2, 3, 12);
@@ -3835,6 +3915,21 @@ window.__modStage = 'q1';
         ctx.fillRect(f.x + 9, f.y - 14 - fbob - walkPhase * 2, 6, 7);
         ctx.fillStyle = '#6e5640';
         ctx.fillRect(f.x + 9, f.y - 14 - fbob - walkPhase * 2, 6, 2);
+      }
+      // hats: every 4th citizen wears one (straw hat / cap) — variety in the crowd
+      const hatKind = ((f.x / 32) | 0) % 4;
+      if (hatKind === 0 && headingDown) {
+        // straw hat: wide brim + dome
+        ctx.fillStyle = '#d8b860';
+        ctx.fillRect(f.x - 8, f.y - 36 - fbob, 16, 2.5);
+        ctx.fillRect(f.x - 5, f.y - 40 - fbob, 10, 4.5);
+        ctx.fillStyle = '#b89440';
+        ctx.fillRect(f.x - 5, f.y - 37 - fbob, 10, 1.5);
+      } else if (hatKind === 1 && headingDown) {
+        // flat cap
+        ctx.fillStyle = '#5a6e46';
+        ctx.fillRect(f.x - 6, f.y - 37 - fbob, 12, 3.5);
+        ctx.fillRect(f.x + 3, f.y - 35 - fbob, 5, 2);   // brim to the side
       }
       ctx.strokeStyle = P.outline; ctx.lineWidth = 1;
       ctx.strokeRect(f.x - 8, f.y - 26 - fbob, 16, 22);
