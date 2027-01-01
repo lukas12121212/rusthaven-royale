@@ -113,6 +113,7 @@ const IMG_NAMES = ['player', 'player-front', 'player-back', 'ally', 'ally-front'
   'char-magnet-run-back-1', 'char-magnet-run-back-2', 'char-magnet-run-back-3', 'char-magnet-run-back-4',
   'char-dash-run-side-1', 'char-dash-run-side-2', 'char-dash-run-side-3', 'char-dash-run-side-4',
   'char-dash-run-back-1', 'char-dash-run-back-2', 'char-dash-run-back-3', 'char-dash-run-back-4',
+  // eslint-disable-next-line
   // per-class front-run frames are derived canvas copies of the class portraits
   'player-walk-front-1', 'player-walk-front-2', 'player-walk-side-1', 'player-walk-side-2', 'player-walk-back-1', 'player-walk-back-2',
   'player-idle-1', 'player-idle-2', 'player-idle-3',
@@ -241,6 +242,17 @@ function dirRetry() {
   if (need && dirTries++ < 120) setTimeout(dirRetry, 120);  // faster retries, more of them
 }
 dirRetry();
+// REAL PNG frames arrive asynchronously — rebuild the class frame sets when
+// each lands, otherwise the derived-canvas fallback sticks until reload
+// (that was the "generic blue tracksuit while running" bug)
+for (const cls of ['echo', 'magnet', 'dash']) {
+  for (let f = 1; f <= 4; f++) {
+    for (const dir of ['side', 'back']) {
+      const n = `char-${cls}-run-${dir}-${f}`;
+      imgs[n].addEventListener('load', () => { try { buildClassDirectionFrames(); } catch (e) {} });
+    }
+  }
+}
 
 // pick a sprite key: idle directional, or a 2-frame walk cycle when moving
 // walkT accumulates while moving; frame = 0/1 alternating
