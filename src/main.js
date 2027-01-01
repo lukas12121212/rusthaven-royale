@@ -953,7 +953,7 @@ let gunCd = 0;
 // ---- grenade launcher: its own spawn economy. One launcher on the map at
 // a time; a fresh one spawns every 5s if none is down, and 5s after pickup.
 const GLgun = { id: 'gl', name: 'Grenade Launcher', ammo: 3, dmg: 55, rate: 0.9, speed: 300, spread: 0.02, burst: 1, color: '#5a6e46', len: 12 };
-let glDrop = null;        // the launcher on the ground {x,y,t}
+let glDrops = [];          // launchers on the ground [{x,y,t}] — several spawn at once
 let glSpawnT = 0;         // countdown to next spawn
 let heldGL = null;        // {ammo} while the player carries it
 let glBullets = [];       // {x,y,vx,vy,fuse,dmg}
@@ -963,7 +963,7 @@ function glSpawn() {
   while (tries++ < 500) {
     const tx = 8 + (Math.random() * (MAP_W - 16) | 0), ty = 8 + (Math.random() * (MAP_H - 16) | 0);
     if (SOLID.has(map[ty * MAP_W + tx])) continue;
-    glDrop = { x: tx * TILE + 16, y: ty * TILE + 16, t: 0 };
+    glDrops.push({ x: tx * TILE + 16, y: ty * TILE + 16, t: 0 });
     return;
   }
 }
@@ -980,20 +980,29 @@ function fireGL() {
 let glCdFire = 0;
 function updateGL(dt) {
   glCdFire = Math.max(0, glCdFire - dt);
-  // spawn economy: none on the map + none held → respawn every 5s
-  if (!glDrop && !heldGL) {
+  // spawn economy: keep 5 launchers on the map while none is held — every 4s
+  // top the ground count back up to 5 (loot phase = everyone can find one)
+  if (!heldGL) {
     glSpawnT -= dt;
-    if (glSpawnT <= 0) { glSpawn(); glSpawnT = 5; }
+    if (glSpawnT <= 0) {
+      while (glDrops.length < 5) glSpawn();
+      glSpawnT = 4;
+    }
   }
-  // pickup
-  if (glDrop && !heldGL && Math.hypot(glDrop.x - player.x, glDrop.y - player.y) < 26) {
+  // pickup: nearest launcher under the player
+  let pick = null, pd = 26;
+  for (const d of glDrops) {
+    const dd = Math.hypot(d.x - player.x, d.y - player.y);
+    if (!heldGL && dd < pd) { pick = d; pd = dd; }
+  }
+  if (pick) {
     heldGL = { ammo: GLgun.ammo };
     addFloat(player.x, player.y - 64, 'GRENADE LAUNCHER! [F] to fire', '#a0e060');
     toast('💥 Grenade Launcher! Press F to fire — 3 grenades.');
-    glDrop = null;
-    glSpawnT = 5; // next one respawns 5s from pickup
+    glDrops = glDrops.filter(d => d !== pick);
+    glSpawnT = 4; // refill back to 5 four seconds from pickup
   }
-  if (glDrop) glDrop.t += dt;
+  for (const d of glDrops) d.t += dt;
   // grenades fly, bounce-free, fuse-timed
   for (const gr of glBullets) {
     gr.x += gr.vx * dt; gr.y += gr.vy * dt; gr.fuse -= dt;
@@ -1038,20 +1047,20 @@ function updateGL(dt) {
   glBlasts = glBlasts.filter(bl => bl.t < .5);
 }
 function drawGL() {
-  // ground launcher: chunky tube with a green glow so it reads special
-  if (glDrop) {
-    const bob = Math.sin(performance.now() / 240 + glDrop.x) * 2;
+  // ground launchers: chunky tube with a green glow so it reads special
+  for (const d of glDrops) {
+    const bob = Math.sin(performance.now() / 240 + d.x) * 2;
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath(); ctx.ellipse(glDrop.x, glDrop.y + 2, 10, 4, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(d.x, d.y + 2, 10, 4, 0, 0, 7); ctx.fill();
     ctx.save();
-    ctx.translate(glDrop.x, glDrop.y - 5 + bob);
-    ctx.rotate(Math.sin(performance.now() / 500 + glDrop.y) * .2 - .3);
+    ctx.translate(d.x, d.y - 5 + bob);
+    ctx.rotate(Math.sin(performance.now() / 500 + d.y) * .2 - .3);
     ctx.fillStyle = '#5a6e46'; ctx.fillRect(-10, -3, 20, 6);      // tube
     ctx.fillStyle = '#2e3a24'; ctx.fillRect(-10, -3, 20, 2);      // top ridge
     ctx.fillStyle = '#3e4a32'; ctx.fillRect(-2, 3, 5, 6);         // grip
     ctx.fillStyle = '#a0e060'; ctx.beginPath(); ctx.arc(10, 0, 2.5, 0, 7); ctx.fill(); // muzzle glow
     ctx.restore();
-    fxLight(glDrop.x, glDrop.y - 4, 22, '#a0e060', .16);
+    fxLight(d.x, d.y - 4, 22, '#a0e060', .16);
   }
   // grenades in flight: little spinning bombs
   for (const gr of glBullets) {
@@ -4661,7 +4670,7 @@ function backToStartScreen() {
   // reset match state
   started = false;
   BR.active = false; BR.phase = 'idle'; BR.fighters = []; BR.aliveCount = 12; BR.killFeed = []; BR.rank = 0;
-  lootDrops.length = 0; gunBullets = []; glBullets = []; glBlasts = []; glDrop = null; heldGL = null; heldGun = null;
+  lootDrops.length = 0; gunBullets = []; glBullets = []; glBlasts = []; glDrops = []; heldGL = null;
   player.hp = player.maxHp;
   // show the intro/character select again + restart the menu track
   document.getElementById('intro').style.display = 'flex';
@@ -4795,7 +4804,7 @@ function loop(now) {
       return best ? { name: best.name, hp: Math.round(best.hp), dist: Math.round(bd) } : null;
     };
     window.__BR = BR; window.__brApi = brApi;
-    window.__glInfo = () => ({ onGround: !!glDrop, held: !!heldGL, nextIn: Math.round(glSpawnT * 10) / 10, flying: glBullets.length });
+    window.__glInfo = () => ({ onGround: glDrops.length, held: !!heldGL, nextIn: Math.round(glSpawnT * 10) / 10, flying: glBullets.length });
     window.__gainXp = gainKillXP;   // test hook: force a level-up
     window.__dbg.buildings = buildings;
     if (started) { updateAmbient(dt); update(dt); draw(); }
