@@ -2903,12 +2903,28 @@ function moveEntity(e, dx, dy, h2) {
     }
     if (freed) return; // pushed out this frame, skip normal movement
   }
+  const startX = e.x, startY = e.y;
   const testX = e.x + dx;
   if (!solidAt(testX - e.w / 2, foot) && !solidAt(testX + e.w / 2, foot) &&
       !solidAt(testX - e.w / 2, top) && !solidAt(testX + e.w / 2, top)) e.x = testX;
   const testY = e.y + dy;
   if (!solidAt(e.x - e.w / 2, testY - 4) && !solidAt(e.x + e.w / 2, testY - 4) &&
       !solidAt(e.x - e.w / 2, testY - h + 4) && !solidAt(e.x + e.w / 2, testY - h + 4)) e.y = testY;
+  // WALL SLIDE: if the entity wanted to move diagonally but got blocked on
+  // BOTH axes (dead center against a wall/corner), slide it along the wall
+  // instead of letting it grind. Try both directions, take the free one.
+  const xBlocked = Math.abs(e.x - startX) < Math.abs(dx) * 0.5;
+  const yBlocked = Math.abs(e.y - startY) < Math.abs(dy) * 0.5;
+  if (xBlocked && yBlocked) {
+    const slide = Math.max(Math.abs(dx), Math.abs(dy)) * 0.6;
+    for (const dir of [1, -1]) {
+      const px = e.x + dir * slide;
+      if (!solidAt(px - e.w / 2, e.y - 4) && !solidAt(px + e.w / 2, e.y - 4) &&
+          !solidAt(px - e.w / 2, e.y - h + 4) && !solidAt(px + e.w / 2, e.y - h + 4)) {
+        e.x = px; break;
+      }
+    }
+  }
 }
 
 // ================= update =================

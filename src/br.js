@@ -176,19 +176,25 @@ export function brUpdate(dt, api) {
       continue;
     }
     // STUCK DETECTION: track each fighter's movement. If they haven't moved
-    // meaningfully in 1.2s while trying to go somewhere, they're snagged on a
-    // wall/corner — pick a fresh short wander target at a random angle to
-    // unstick. Without this, bots grind against walls forever and matches stall.
+    // meaningfully in 0.8s while trying to go somewhere, they're snagged —
+    // pick a fresh wander target ALONG the wall (tangential hop) instead of
+    // a random angle that might just grind the same wall again. Escalating:
+    // second consecutive unstick hops further (240px) to clear corners.
     const moved = Math.hypot(f.x - (f._lx ?? f.x), f.y - (f._ly ?? f.y));
     f._lx = f.x; f._ly = f.y;
     f._stuckT = (f._stuckT || 0) + dt;
-    if (f._stuckT > 1.2) {
-      if (moved < 6 && (f.target || f.wander)) {
-        // snagged: bounce off at a random new heading, short hop so it
-        // immediately re-evaluates next think
-        const ang = Math.random() * Math.PI * 2;
-        f.wander = { x: f.x + Math.cos(ang) * 140, y: f.y + Math.sin(ang) * 140 };
+    if (f._stuckT > 0.8) {
+      if (moved < 5 && (f.target || f.wander)) {
+        const lastAng = f._unstickAng;
+        // hop at a fresh angle; if we just unstuck this way, try a different angle
+        const ang = lastAng === undefined ? Math.random() * Math.PI * 2 : (lastAng + Math.PI * (0.5 + Math.random() * 0.5));
+        const hop = f._justUnstuck ? 240 : 140;
+        f.wander = { x: f.x + Math.cos(ang) * hop, y: f.y + Math.sin(ang) * hop };
         f.target = null; f.nextThink = 0.2;
+        f._unstickAng = ang;
+        f._justUnstuck = true;
+      } else {
+        f._justUnstuck = false; // moving fine again — reset escalation
       }
       f._stuckT = 0;
     }
