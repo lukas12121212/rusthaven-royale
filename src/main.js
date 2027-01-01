@@ -652,7 +652,7 @@ function brScatterLoot() {
       // gear drop from the non-cult pool, weighted: armor pieces spawn more
       // than attack trinkets so fights last longer (armor = damage reduction)
       const pool = [];
-      for (const g of GEAR) if (!g.cult) { const w = g.slot === 'armor' ? 3 : 1; for (let i = 0; i < w; i++) pool.push(g); }
+      for (const g of GEAR) if (!g.cult) { const w = g.slot === 'attack' ? 1 : 3; for (let i = 0; i < w; i++) pool.push(g); }
       const g = pool[(Math.random() * pool.length) | 0];
       lootDrops.push({ x, y, type: 'gear', gear: g, vx: 0, vy: 0, t: 0 });
     } else if (Math.random() < .68) {
@@ -991,14 +991,52 @@ const hostiles = [...goons, sledge, ...bandits];
 // them to pick up. Gear gives passive stats: armor (dmg reduction) and attack.
 window.__modStage = 'gear';
 const GEAR = [
+  // ARMOR SETS: 3 slots (head/body/legs). Wearing all 3 of one set = set
+  // bonus on top of the sum of pieces. Full best set = 27 armor + 5 bonus.
+  // --- SCRAPS set (common starter) ---
+  { id: 'scrap_helm',  name: 'Scrap Helm',        slot: 'head', val: 2, color: '#7a7266', kind: 'cap',   drop: 1.0,  set: 'scrap' },
+  { id: 'scrap_vest',  name: 'Scrap Vest',        slot: 'body', val: 2, color: '#8a8276', kind: 'shirt', drop: 1.0,  set: 'scrap' },
+  { id: 'scrap_boots', name: 'Scrap Greaves',     slot: 'legs', val: 2, color: '#6e665a', kind: 'shirt', drop: 1.0,  set: 'scrap' },
+  // --- LEATHER set ---
+  { id: 'leather_cap', name: 'Trapper Cap',       slot: 'head', val: 3, color: '#8a6a4a', kind: 'cap',   drop: 0.7,  set: 'leather' },
+  { id: 'leather',     name: 'Leather Jerkin',    slot: 'body', val: 3, color: '#8a6a4a', kind: 'shirt', drop: 0.7,  set: 'leather' },
+  { id: 'leather_boots', name: 'Trail Boots',     slot: 'legs', val: 3, color: '#6e5640', kind: 'shirt', drop: 0.7,  set: 'leather' },
+  // --- CHAIN set ---
+  { id: 'chain_helm',  name: 'Chain Coif',        slot: 'head', val: 6, color: '#7a8296', kind: 'cap',   drop: 0.3,  set: 'chain' },
+  { id: 'chainmail',   name: 'Chainmail Shirt',   slot: 'body', val: 6, color: '#7a8296', kind: 'shirt', drop: 0.3,  set: 'chain' },
+  { id: 'chain_boots', name: 'Iron Sabatons',     slot: 'legs', val: 6, color: '#6a7286', kind: 'shirt', drop: 0.3,  set: 'chain' },
+  // --- PLATE set (best) ---
+  { id: 'plate_helm',  name: 'Plate Helm',        slot: 'head', val: 9, color: '#c8b868', kind: 'cap',   drop: 0.12, set: 'plate' },
+  { id: 'plate',       name: 'Plate Cuirass',     slot: 'body', val: 9, color: '#c8b868', kind: 'shirt', drop: 0.12, set: 'plate' },
+  { id: 'plate_boots', name: 'Plate Greaves',     slot: 'legs', val: 9, color: '#b0a050', kind: 'shirt', drop: 0.12, set: 'plate' },
+  // --- CULT set (hostile drops only, never ground loot) ---
+  { id: 'cult_shroud', name: 'Cultist Shroud',    slot: 'body', val: 4, color: '#3a3340', kind: 'shirt', drop: 0.4, cult: true, set: 'cult' },
+  { id: 'cult_hood',   name: 'Cultist Hood',      slot: 'head', val: 4, color: '#3a3340', kind: 'cap',   drop: 0.4, cult: true, set: 'cult' },
+  { id: 'ash_pommel',  name: 'Ashen Pommel',      slot: 'attack', val: 4, color: '#8a5a6a', kind: 'gem',  drop: 0.25, cult: true },
+  // --- standalone attack gear ---
   { id: 'bandana',    name: 'Studded Bandana',  slot: 'attack', val: 2, color: '#d05050', kind: 'cap',  drop: 1.0 },
   { id: 'knuckles',   name: 'Iron Knuckles',    slot: 'attack', val: 3, color: '#8a8a94', kind: 'gem',  drop: 0.55 },
-  { id: 'leather',    name: 'Leather Jerkin',   slot: 'armor',  val: 3, color: '#8a6a4a', kind: 'shirt', drop: 0.7 },
-  { id: 'chainmail',  name: 'Chainmail Shirt',  slot: 'armor',  val: 6, color: '#7a8296', kind: 'shirt', drop: 0.3 },
-  { id: 'plate',      name: 'Plate Cuirass',    slot: 'armor',  val: 9, color: '#c8b868', kind: 'shirt', drop: 0.12 },
-  { id: 'cult_shroud',name: 'Cultist Shroud',   slot: 'armor',  val: 4, color: '#3a3340', kind: 'shirt', drop: 0.4, cult: true },
-  { id: 'ash_pommel', name: 'Ashen Pommel',     slot: 'attack', val: 4, color: '#8a5a6a', kind: 'gem',  drop: 0.25, cult: true },
 ];
+// SET BONUSES: wearing all 3 pieces of a set grants extra armor
+const ARMOR_SETS = {
+  scrap:   { name: 'Scraps',       bonus: 2 },
+  leather: { name: 'Leatherhide',  bonus: 3 },
+  chain:   { name: 'Ironbound',    bonus: 5 },
+  plate:   { name: 'Drovik Plate', bonus: 8 },
+  cult:    { name: 'Ashen',        bonus: 4 },
+};
+function activeArmorSet() {
+  const worn = ['head', 'body', 'legs'].map(s => playerGear[s][0]).filter(Boolean);
+  if (worn.length < 3) return null;
+  const setId = worn[0].set;
+  if (!setId) return null;
+  return worn.every(g => g.set === setId) ? { id: setId, ...ARMOR_SETS[setId] } : null;
+}
+function gearArmor() {
+  const base = ['head', 'body', 'legs'].reduce((s, sl) => s + (playerGear[sl][0]?.val || 0), 0);
+  const set = activeArmorSet();
+  return base + (set ? set.bonus : 0);
+}
 let lootDrops = []; // {x,y,type:'coin'|'gear'|'gun',gear?,gun?,amt,vx,vy,t}
 // ---- ammo guns: random ground drops. Pickup loads a magazine; when the
 // rounds run out you're back to fists until you find another mag.
@@ -1245,9 +1283,8 @@ function dropLoot(x, y, e) {
     lootDrops.push({ x, y, type: 'gear', gear: g, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0 });
   }
 }
-const playerGear = { attack: [], armor: [] }; // equipped items by slot (all found gear applies, inventory-lite)
+const playerGear = { attack: [], head: [], body: [], legs: [] }; // equipped by slot: 1 attack + 3 armor slots
 function gearAttack() { return playerGear.attack.reduce((s, g) => s + g.val, 0); }
-function gearArmor()  { return playerGear.armor.reduce((s, g) => s + g.val, 0); }
 function totalAttack() { return player.punchDmg + gearAttack(); }
 function updateLoot(dt) {
   for (const l of lootDrops) {
@@ -1639,25 +1676,38 @@ function renderInv() {
     const g = playerGear[slot][0];
     el.classList.toggle('empty', !g);
     el.querySelector('.gearname').textContent = g ? g.name : '— empty —';
-    el.querySelector('.stat').textContent = g ? `+${g.val} ${g.slot}` : '';
+    el.querySelector('.stat').textContent = g ? `+${g.val} armor` : '';
   };
   fillSlot('inv_attack', 'attack');
-  fillSlot('inv_armor', 'armor');
+  fillSlot('inv_head', 'head');
+  fillSlot('inv_body', 'body');
+  fillSlot('inv_legs', 'legs');
+  // set progress: which armor sets are you closest to completing?
+  const setBits = Object.entries(ARMOR_SETS).map(([id, s]) => {
+    const owned = ['head', 'body', 'legs'].filter(sl => playerGear[sl][0]?.set === id).length;
+    const full = owned === 3;
+    const active = activeArmorSet()?.id === id;
+    return `<span style="display:inline-block;margin:2px 4px 2px 0;padding:2px 7px;border-radius:7px;font-size:10.5px;` +
+      (active ? 'background:#1d2a14;color:#8be26a;border:1px solid #8be26a' : full ? 'background:#2a2a14;color:#e8c04a' : 'background:#241d12;color:#8a7a5a') +
+      `">${s.name} ${owned}/3${active ? ' ACTIVE' : ''}</span>`;
+  }).join('');
   // backpack list: click to equip (moves into the matching slot, swapping)
   invListEl.innerHTML = stash.length ? stash.map((g, i) =>
-    `<li data-i="${i}"><span class="nm">${g.name}</span><span class="st">+${g.val} ${g.slot}</span></li>`
-  ).join('') : '<li style="justify-content:center;color:#6a6055">backpack empty — beat on crews, they drop gear</li>';
+    `<li data-i="${i}"><span class="nm">${g.name}</span><span class="st">+${g.val} ${g.slot === 'attack' ? 'attack' : 'armor · ' + g.slot}</span></li>`
+  ).join('') : '<li style="justify-content:center;color:#6a6055">backpack empty — beat on crews, they drop gear</li>' +
+    `<div style="margin-top:8px;font-size:11px;color:#9ad0e8">${setBits}</div>`;
   invListEl.querySelectorAll('li[data-i]').forEach(li => {
     li.onclick = () => { equipStash(parseInt(li.dataset.i, 10)); };
   });
   // equipped items are also clickable to unequip back to the stash
-  ['inv_attack', 'inv_armor'].forEach((id, idx) => {
-    const slot = idx === 0 ? 'attack' : 'armor';
+  ['inv_attack', 'inv_head', 'inv_body', 'inv_legs'].forEach(id => {
+    const slot = id === 'inv_attack' ? 'attack' : id === 'inv_head' ? 'head' : id === 'inv_body' ? 'body' : 'legs';
     const el = document.getElementById(id);
     el.style.cursor = playerGear[slot].length ? 'pointer' : 'default';
     el.onclick = () => { if (playerGear[slot].length) unequipSlot(slot); };
   });
-  invTotalsEl.innerHTML = `⚔ Attack <b style="color:#e8a13a">${totalAttack()}</b> &nbsp;·&nbsp; 🛡 Armor <b style="color:#9ad0e8">${gearArmor()}</b> &nbsp;·&nbsp; 💰 ${player.coins} coin`;
+  const set = activeArmorSet();
+  invTotalsEl.innerHTML = `⚔ Attack <b style="color:#e8a13a">${totalAttack()}</b> &nbsp;·&nbsp; 🛡 Armor <b style="color:#9ad0e8">${gearArmor()}</b>${set ? ` &nbsp;·&nbsp; <span style="color:#8be26a">SET BONUS +${set.bonus} (${set.name})</span>` : ''} &nbsp;·&nbsp; 💰 ${player.coins} coin`;
 }
 function equipStash(i) {
   const g = stash[i];
@@ -4835,7 +4885,8 @@ window.__victory = () => {
   vicEl.classList.add('show');
   confettiStart();
   SFX.quest();
-  let left = 8;
+  // 5 seconds of glory, then the character-select screen takes over
+  let left = 5;
   vicCount.textContent = left;
   vicTimer = setInterval(() => {
     left--;
