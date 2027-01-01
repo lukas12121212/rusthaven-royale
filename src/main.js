@@ -2988,15 +2988,27 @@ function update(dt) {
   if (dialogOpen) return;
 
   // SPECTATOR: after dying in the royale you're a ghost — no moving, no
-  // attacking, no picking up loot. The camera just watches the survivors.
+  // attacking, no picking up loot. Your avatar is gone from the world; the
+  // camera stays where YOU left it and you pan around freely with WASD,
+  // just like when you were alive — only without a body on the map.
   if (BR.spectating) {
-    const alive = BR.fighters.filter(f => f.alive);
-    if (alive.length) {
-      let best = alive[0], bd = 1e9;
-      for (const f of alive) { const d = Math.hypot(f.x - player.x, f.y - player.y); if (d < bd) { bd = d; best = f; } }
-      // gentle glide toward the action, not a snap
-      player.x += (best.x - player.x) * Math.min(1, dt * 1.5);
-      player.y += (best.y - player.y) * Math.min(1, dt * 1.5);
+    let sx = 0, sy = 0;
+    if (keys['w'] || keys['arrowup']) sy = -1;
+    if (keys['s'] || keys['arrowdown']) sy = 1;
+    if (keys['a'] || keys['arrowleft']) sx = -1;
+    if (keys['d'] || keys['arrowright']) sx = 1;
+    const l = Math.hypot(sx, sy);
+    if (l > 0) {
+      const SPEED = 260; // a bit faster than a fighter — spectators fly
+      player.x += (sx / l) * SPEED * dt;
+      player.y += (sy / l) * SPEED * dt;
+      // keep the camera inside the map
+      const cw = canvas.width / scale, ch = canvas.height / scale;
+      player.x = Math.max(cw / 2, Math.min(W - cw / 2, player.x));
+      player.y = Math.max(ch / 2, Math.min(H - ch / 2, player.y));
+      player.moving = true; player.walkT = (player.walkT || 0) + dt;
+    } else {
+      player.moving = false; player.walkT = 0;
     }
     for (const f of floats) { f.life -= dt; f.y -= 30 * dt; }
     floats = floats.filter(f => f.life > 0);
@@ -4147,7 +4159,8 @@ window.__modStage = 'mid-draw';
         } else {
           drawSprite(spriteFor('player', player.facing, player.moving && player.kickAnim <= 0, player.walkT), player.x - SPR / 2 + pox, player.y - SPR + 8 + poy - pbob, SPR, showBack);
         }
-      } else {
+      } else if (!BR.spectating) {
+        // dead = no avatar in the world: the camera floats free instead
         drawSprite(spriteFor('player', player.facing, player.moving && player.kickAnim <= 0, player.walkT), player.x - SPR / 2 + pox, player.y - SPR + 8 + poy - pbob, SPR, showBack);
       }
       if (player.kickAnim > 0) {
