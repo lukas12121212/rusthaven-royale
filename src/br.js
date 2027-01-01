@@ -173,6 +173,23 @@ export function brUpdate(dt, api) {
       api.moveFighter(f, Math.cos(ang), Math.sin(ang), dt);
       continue;
     }
+    // STUCK DETECTION: track each fighter's movement. If they haven't moved
+    // meaningfully in 1.2s while trying to go somewhere, they're snagged on a
+    // wall/corner — pick a fresh short wander target at a random angle to
+    // unstick. Without this, bots grind against walls forever and matches stall.
+    const moved = Math.hypot(f.x - (f._lx ?? f.x), f.y - (f._ly ?? f.y));
+    f._lx = f.x; f._ly = f.y;
+    f._stuckT = (f._stuckT || 0) + dt;
+    if (f._stuckT > 1.2) {
+      if (moved < 6 && (f.target || f.wander)) {
+        // snagged: bounce off at a random new heading, short hop so it
+        // immediately re-evaluates next think
+        const ang = Math.random() * Math.PI * 2;
+        f.wander = { x: f.x + Math.cos(ang) * 140, y: f.y + Math.sin(ang) * 140 };
+        f.target = null; f.nextThink = 0.2;
+      }
+      f._stuckT = 0;
+    }
     // PICK A FIGHT: instead of only chasing targets within 420px, a bored
     // fighter (no target for a while) head-hunts the nearest living rival
     // anywhere on the map — bots find each other, matches actually end

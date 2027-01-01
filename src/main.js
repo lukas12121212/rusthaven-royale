@@ -2991,7 +2991,10 @@ function update(dt) {
   // attacking, no picking up loot. Your avatar is gone from the world; the
   // camera stays where YOU left it and you pan around freely with WASD,
   // just like when you were alive — only without a body on the map.
-  if (BR.spectating) {
+  // IMPORTANT: the BR sim (brUpdate) must KEEP RUNNING while you spectate —
+  // it's ticked further down; this block only freezes YOUR actions.
+  const spectate = BR.spectating;
+  if (spectate) {
     let sx = 0, sy = 0;
     if (keys['w'] || keys['arrowup']) sy = -1;
     if (keys['s'] || keys['arrowdown']) sy = 1;
@@ -3010,13 +3013,9 @@ function update(dt) {
     } else {
       player.moving = false; player.walkT = 0;
     }
-    for (const f of floats) { f.life -= dt; f.y -= 30 * dt; }
-    floats = floats.filter(f => f.life > 0);
-    trauma = Math.max(0, trauma - dt * 1.6);
-    updateUI();
-    return;
   }
 
+  if (!spectate) {
   player.punchCd = Math.max(0, player.punchCd - dt);
   player.punchAnim = Math.max(0, player.punchAnim - dt);
   player.kickCd = Math.max(0, player.kickCd - dt);
@@ -3413,6 +3412,7 @@ function update(dt) {
   }
   bolts = bolts.filter(b => b.life > 0);
   } // end story-only block - shared systems below run every frame
+  } // end if (!spectate) — below: systems that must keep running while you watch
 
   for (const s of shockwaves) s.r += 480 * dt;
   shockwaves = shockwaves.filter(s => s.r < s.max);
@@ -3443,7 +3443,8 @@ function update(dt) {
   // multiplayer: push my state, interpolate remotes
   if (mpMode && started) mpUpdate(dt, player);
   // AUTO-FIRE: holding F keeps firing the held weapon (all guns full-auto now)
-  if (started && keys['f']) {
+  // (skipped while spectating — ghosts don't shoot)
+  if (started && !spectate && keys['f']) {
     if (heldGL) fireGL();
     else if (heldGun) fireGun();
   }
