@@ -510,22 +510,54 @@ window.__startCoop = () => {
   const servers = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
     ? ['http://localhost:8080/health']
     : ['https://rusthaven-royale.onrender.com/health'];
-  for (const s of servers) {
-    try {
-      const r = await fetch(s, { cache: 'no-store' });
-      const j = await r.json();
-      let lobbyTxt = '';
-      if (j.lobbies && Object.keys(j.lobbies).length) {
-        lobbyTxt = ' · ' + Object.entries(j.lobbies).map(([k, v]) => {
-          const label = k.includes('coop') ? 'co-op' : 'pvp';
-          return `${v} waiting (${label})`;
-        }).join(' · ');
-      }
-      el().innerHTML = `<span style="color:#8be26a">● arena online</span> — ${j.matches} live match${j.matches === 1 ? '' : 'es'}${lobbyTxt}`;
-      return;
-    } catch (e) { }
+  // LIVE LOBBY PANEL: refreshes every 5s while the menu is open. Shows each
+  // actively-playing match (players / still alive / match age) and the queue.
+  function renderLobbyPanel(j) {
+    const list = document.getElementById('lobbyList');
+    if (!list) return;
+    const live = j.live || [];
+    const queueBits = Object.entries(j.lobbies || {}).map(([k, v]) => {
+      const label = k.includes('coop') ? 'co-op' : 'PvP';
+      const size = k.replace('coop', '').replace('pvp', '');
+      return `<div style="color:#c8a0f0">⏳ ${v} in queue · ${label} ${size}</div>`;
+    }).join('');
+    const matchBits = live.map(m =>
+      `<div style="margin:3px 0;color:#9ad0e8">⚔ match #${m.id} — ${m.players} in · ${m.alive} alive · ${m.age < 90 ? m.age + 's' : Math.floor(m.age / 60) + 'm'} old</div>`
+    ).join('');
+    list.innerHTML =
+      (live.length
+        ? matchBits
+        : '<div style="color:#6a6055">no matches running right now</div>') +
+      (queueBits || '') +
+      `<div style="margin-top:6px;color:#6a6055;font-size:11px">online fighters: ${j.players}</div>`;
   }
-  el().innerHTML = `<span style="color:#d05050">● arena offline</span> — solo vs bots works! online play returns shortly`;
+  async function pollLobbyPanel() {
+    for (const s of servers) {
+      try {
+        const r = await fetch(s, { cache: 'no-store' });
+        const j = await r.json();
+        renderLobbyPanel(j);
+        statusLine(j);
+        return;
+      } catch (e) { }
+    }
+    const list = document.getElementById('lobbyList');
+    if (list) list.innerHTML = '<div style="color:#d05050">arena offline — solo still works</div>';
+  }
+  function statusLine(j) {
+    let lobbyTxt = '';
+    if (j.lobbies && Object.keys(j.lobbies).length) {
+      lobbyTxt = ' · ' + Object.entries(j.lobbies).map(([k, v]) => {
+        const label = k.includes('coop') ? 'co-op' : 'pvp';
+        return `${v} waiting (${label})`;
+      }).join(' · ');
+    }
+    el().innerHTML = `<span style="color:#8be26a">● arena online</span> — ${j.matches} live match${j.matches === 1 ? '' : 'es'}${lobbyTxt}`;
+  }
+  pollLobbyPanel();
+  setInterval(() => {
+    if (!started) pollLobbyPanel();
+  }, 5000);
 })();
 
 function mpEvent(m) {

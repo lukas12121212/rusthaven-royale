@@ -24,14 +24,24 @@ const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   if (req.url === '/health') {
+    const now = Date.now();
     const lobbyCounts = {};
     for (const id of queue) {
       const q = players.get(id); if (!q) continue;
       const key = `${q.wantSize}${q.coop ? 'coop' : 'pvp'}`;
       lobbyCounts[key] = (lobbyCounts[key] || 0) + 1;
     }
+    // live-match list for the lobby panel on the start screen:
+    // player count, alive count, match age — stale/empty ones are pruned
+    const live = [];
+    for (const [matchId, m] of matches) {
+      const roster = [...m.players].map(id => players.get(id)).filter(Boolean);
+      const alive = roster.filter(p => p.hp > 0).length;
+      if (!roster.length || (now - m.startedAt > 30 * 60000)) { matches.delete(matchId); continue; }
+      live.push({ id: matchId.slice(-4), players: roster.length, alive, age: Math.round((now - m.startedAt) / 1000) });
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ ok: true, players: players.size, matches: matches.size, lobbies: lobbyCounts }));
+    return res.end(JSON.stringify({ ok: true, players: players.size, matches: matches.size, lobbies: lobbyCounts, live }));
   }
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('Drovik Kings multiplayer server');
