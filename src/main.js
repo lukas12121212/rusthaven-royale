@@ -1056,7 +1056,7 @@ let gunCd = 0;
 
 // ---- grenade launcher: its own spawn economy. One launcher on the map at
 // a time; a fresh one spawns every 5s if none is down, and 5s after pickup.
-const GLgun = { id: 'gl', name: 'Grenade Launcher', ammo: 3, dmg: 55, rate: 0.9, speed: 300, spread: 0.02, burst: 1, color: '#5a6e46', len: 12 };
+const GLgun = { id: 'gl', name: 'Grenade Launcher', ammo: 3, dmg: 75, rate: 0.9, speed: 300, spread: 0.02, burst: 1, color: '#5a6e46', len: 12 };
 let glDrops = [];          // launchers on the ground [{x,y,t}] — several spawn at once
 let glSpawnT = 0;         // countdown to next spawn
 let heldGL = null;        // {ammo} while the player carries it
@@ -1119,23 +1119,25 @@ function updateGL(dt) {
     glBlasts.push({ x: gr.x, y: gr.y, t: 0 });
     fxBurst(gr.x, gr.y, { n: 26, color: '#ff9a3a', speed: 240, size: 4, glow: 3, life: .5, grav: 60 });
     fxFlash(gr.x, gr.y, { r: 60, color: '#ffd980', maxT: .25 });
-    fxRing(gr.x, gr.y, { r0: 10, vr: 700, maxR: 120, width: 8, color: '#ffb84a' });
+    fxRing(gr.x, gr.y, { r0: 10, vr: 700, maxR: 150, width: 8, color: '#ffb84a' });
     trauma = Math.min(1, trauma + .5);
     SFX.kick();
-    const R = 95;
+    // generous blast: 150px radius, damage falls off from the center
+    const R = 150;
     for (const f of BR.fighters) {
       if (!f.alive || (BR.active && BR.phase !== 'fight')) continue; // no grenade damage in grace
       const d = Math.hypot(f.x - gr.x, f.y - gr.y);
       if (d < R) {
-        f.hp -= gr.dmg * (1 - d / R); f.hitFlash = .3;
-        addFloat(f.x, f.y - 46, `-${Math.round(gr.dmg * (1 - d / R))}`, '#ff9a3a');
+        const fall = 1 - (d / R) * 0.55;                     // edge still hits for ~45%
+        f.hp -= gr.dmg * fall; f.hitFlash = .3;
+        addFloat(f.x, f.y - 46, `-${Math.round(gr.dmg * fall)}`, '#ff9a3a');
         if (f.hp <= 0) brCheckPlayerKillAI(f);
       }
     }
     for (const h of hostiles) {
       if (h.hp <= 0) continue;
       const d = Math.hypot(h.x - gr.x, h.y - gr.y);
-      if (d < R) { h.hostile = true; h.hp -= gr.dmg * (1 - d / R); h.hitFlash = .3; if (h.hp <= 0) { dropLoot(h.x, h.y - 10, h); spawnCorpse(h.x, h.y - 10, 'folk', '#5a2a2a', h.x - gr.x, h.y - gr.y); gainKillXP('armed'); } }
+      if (d < R) { h.hostile = true; h.hp -= gr.dmg * (1 - (d / R) * 0.55); h.hitFlash = .3; if (h.hp <= 0) { dropLoot(h.x, h.y - 10, h); spawnCorpse(h.x, h.y - 10, 'folk', '#5a2a2a', h.x - gr.x, h.y - gr.y); gainKillXP('armed'); } }
     }
     for (const fo of folk) {
       if (fo.hp <= 0) continue;
