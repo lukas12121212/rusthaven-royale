@@ -202,7 +202,10 @@ export function brUpdate(dt, api) {
       // CRITICAL: the PLAYER is weighted double — bots want the human, not
       // just the nearest bot. This is why "no bot ever attacks me" happened:
       // the nearest bot was usually another bot, and the player got ignored.
-      const cands = [{ x: api.player.x, y: api.player.y, isPlayer: true }, ...BR.fighters.filter(o => o.alive && o !== f)];
+      // Candidate targets: living fighters only — and NEVER the player once
+      // they're dead (spectating ghosts must not be chased or struck).
+      const cands = [...BR.fighters.filter(o => o.alive && o !== f)];
+      if (!BR.spectating) cands.push({ x: api.player.x, y: api.player.y, isPlayer: true });
       let best = null, bd = 1e9;
       for (const c of cands) {
         let d = Math.hypot(c.x - f.x, c.y - f.y);
@@ -222,7 +225,9 @@ export function brUpdate(dt, api) {
     }
     const tgt = f.target;
     let mx = 0, my = 0;
-    if (tgt) {
+    // ghost safety: if the current target is the (now dead) player, drop it
+    if (tgt && tgt.isPlayer && BR.spectating) f.target = null;
+    if (tgt && !tgt.isPlayer) {
       const d = Math.hypot(tgt.x - f.x, tgt.y - f.y) || 1;
       if (d > 34) { mx = (tgt.x - f.x) / d; my = (tgt.y - f.y) / d; }
       else if (tgt.isPlayer) {
