@@ -7,7 +7,7 @@ import { FX, fxBurst, fxRing, fxFlash, fxStreak, fxLight, fxUpdate, fxDrawWorld,
 import { BR, brStart, brUpdate, brSpawnFighters, brCreditKill, brPlayerKilledBy, brHudLines } from './br.js';
 import { startMenuMusic, startGameMusic, backToMenu, toggleMusic, nextTrack, volumeUp, volumeDown } from './music.js';
 import { buildClassFrames } from './avatars.js';
-import { connectMp, mpActive, mpUpdate, mpSendShot, mpSendGrenade, mpSendHit, mpCancel, mpResize, getRemotes, myMpId } from './mp.js';
+import { connectMp, mpActive, mpUpdate, mpSendShot, mpSendGrenade, mpSendHit, mpCancel, mpResize, getRemotes, myMpId, mpIsQueued } from './mp.js';
 
 // browser autoplay: music may only start inside a user gesture — hook every
 // first key/click on the intro screen. ENTER does double duty (start game + music)
