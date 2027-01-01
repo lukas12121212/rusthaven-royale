@@ -622,7 +622,7 @@ function brStartRoyale() {
   brStart();
   brSpawnFighters(map, SOLID, brMkFighter);
   brScatterLoot();
-  qtoast('🪂 ROYALE: 12 fighters dropped. 1:30 grace — loot up, grab armor, no attacking!', 'quest');
+  qtoast('🪂 ROYALE: 12 fighters dropped. 0:30 grace — loot fast, no attacking yet!', 'quest');
 }
 // hex color helper: lighten (+amt) or darken (-amt) a #rrggbb color
 function shade(hex, amt) {
@@ -997,11 +997,12 @@ let lootDrops = []; // {x,y,type:'coin'|'gear'|'gun',gear?,gun?,amt,vx,vy,t}
 // rounds run out you're back to fists until you find another mag.
 window.__modStage = 'guns';
 const GUNS = [
-  // chaotic-but-fair loadout: everything full-auto except the pistol's 3-spray
+  // full-auto rifles stream one bullet at a time while F is held (rate = the
+  // gap between rounds); handgun is a slower semi-auto; shotgun still sprays
   { id: 'handgun', name: '9mm Handgun', ammo: 14, dmg: 11, rate: 0.42, speed: 520, spread: 0.07, burst: 3, color: '#c0c8d4', len: 7 },
-  { id: 'uzi',     name: 'Uzi',         ammo: 36, dmg: 6,  rate: 0.34, speed: 560, spread: 0.30, burst: 8, color: '#4a4a55', len: 9,  auto: true },
-  { id: 'ak47',    name: 'AK-47',       ammo: 10, dmg: 12, rate: 0.5,  speed: 640, spread: 0.12, burst: 10, color: '#7a5a34', len: 13, rifle: true, auto: true },
-  { id: 'm5',      name: 'M5 Carbine',  ammo: 10, dmg: 8,  rate: 0.55, speed: 700, spread: 0.16, burst: 10, color: '#3e4a32', len: 14, rifle: true, auto: true },
+  { id: 'uzi',     name: 'Uzi',         ammo: 36, dmg: 6,  rate: 0.16, speed: 560, spread: 0.22, burst: 8, color: '#4a4a55', len: 9,  auto: true },
+  { id: 'ak47',    name: 'AK-47',       ammo: 30, dmg: 12, rate: 0.18, speed: 640, spread: 0.10, burst: 10, color: '#7a5a34', len: 13, rifle: true, auto: true },
+  { id: 'm5',      name: 'M5 Carbine',  ammo: 24, dmg: 8,  rate: 0.20, speed: 700, spread: 0.13, burst: 10, color: '#3e4a32', len: 14, rifle: true, auto: true },
   { id: 'shotgun', name: 'Shotgun',     ammo: 8,  dmg: 5,  rate: 1.0,  speed: 480, spread: 0.42, burst: 5, color: '#6e4a2a', len: 15, rifle: true, shotgun: true },
 ];
 let heldGun = null;     // {gun, ammo} — rounds remaining
@@ -1154,8 +1155,11 @@ function fireGun() {
   const ky = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
   if (kx || ky) { const d = Math.hypot(kx, ky); ax = kx / d; ay = ky / d; }
   const base = Math.atan2(ay, ax);
-  // one trigger pull = a burst. Uzi sprays wide in front of you, handgun is tight
-  const shots = Math.min(g.burst, heldGun.ammo);
+  // one trigger pull = ONE bullet down the barrel. Full-auto guns keep firing
+  // while F is held (the key-repeat loop calls fireGun every frame), so the
+  // AK/M5/Uzi stream one round after another at their own rate; the handgun
+  // taps single shots. No more invisible mega-bursts per press.
+  const shots = 1;
   heldGun.ammo -= shots;
   for (let i = 0; i < shots; i++) {
     const a = base + (Math.random() - .5) * 2 * g.spread;
@@ -1163,7 +1167,7 @@ function fireGun() {
   }
   if (heldGun.ammo <= 0) addFloat(player.x, player.y - 60, 'OUT OF AMMO!', '#d05050');
   fxBurst(player.x + ax * 16, player.y - 20 + ay * 16, { n: 3, color: '#ffe28a', speed: 90, size: 2, glow: 2.5, life: .12 });
-  trauma = Math.min(1, trauma + (g.burst > 3 ? .12 : .05));
+  trauma = Math.min(1, trauma + (g.rifle ? .06 : .04));
   SFX.bolt();
   gunCd = g.rate;
 }
@@ -2441,10 +2445,9 @@ function doKick() {
   for (const t of allTargets) {
     const dx = t.e.x - player.x, dy = (t.e.y - t.ox) - (player.y - 20);
     const dist = Math.hypot(dx, dy);
-    if (dist > 74) continue;
-    // front 270° arc: dot product with facing must be > -0.35
-    const dot = (dx * fv.x + dy * fv.y) / (dist || 1);
-    if (dot < -0.35) continue;
+    if (dist > 78) continue;
+    // roundhouse: TRUE 360° sweep — everything in reach gets kicked. The old
+    // 270° arc quietly missed people behind you, which felt broken.
     // line of sight: no kicking through walls
     if (!clearLine(player.x, player.y - 20, t.e.x, t.e.y - t.ox)) continue;
     hitAny = true;

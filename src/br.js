@@ -12,7 +12,7 @@ export const BR = {
   phase: 'idle',       // idle | grace | fight | won | lost
   fighters: [],        // AI braves: {x,y,hp,maxHp,level,gearAtk,gearArm,name,color,alive,state,target,nextThink,hitFlash}
   graceT: 0,           // countdown remaining in grace phase
-  GRACE_LEN: 90,       // 90 seconds of looting — longer so people gear up before the brawl
+  GRACE_LEN: 30,       // back to 30 seconds — 90 felt way too long to wait for the fight
   zone: { cx: 0, cy: 0, r: 0, targetR: 0, tx: 0, ty: 0 }, // in px, shrinking
   aliveCount: 12,
   killFeed: [],        // {text, t}
