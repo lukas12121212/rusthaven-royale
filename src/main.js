@@ -190,7 +190,13 @@ function buildClassDirectionFrames() {
       imgs[`char-${cls}-run-front-${f}`] = mk(g => {
         g.translate(W / 2, H); g.scale(1 + stride, 1 - stride); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
       });
-      if (realFrame('back', f)) {
+      // the generated 'back' sets alternate true back views (even frames)
+      // with 3/4 side views (odd frames) — for the up-cycle use ONLY the
+      // real back views so running north never shows a turned character
+      const realBack = realFrame('back', f % 2 === 0 ? f : f + 1);
+      if (realBack) {
+        imgs[`char-${cls}-run-back-${f}`] = realBack;
+      } else if (realFrame('back', f)) {
         imgs[`char-${cls}-run-back-${f}`] = realFrame('back', f);
       } else imgs[`char-${cls}-run-back-${f}`] = mk(g => {
         if (backImg) {
