@@ -106,8 +106,14 @@ const IMG_NAMES = ['player', 'player-front', 'player-back', 'ally', 'ally-front'
   'char-echo-srun-1', 'char-echo-srun-2', 'char-echo-srun-3', 'char-echo-srun-4',
   'char-echo-srun-5', 'char-echo-srun-6', 'char-echo-srun-7', 'char-echo-srun-8',
   'char-echo-idle-1', 'char-echo-idle-2', 'char-echo-idle-3', 'char-echo-idle-4',
-  // per-class run frames are NOT files — they're derived canvas copies of the
-  // class portraits, generated below. Never listed here: 404s as image requests.
+  // REAL AI-generated run frames for all 3 classes (4 side + 4 back each):
+  'char-echo-run-side-1', 'char-echo-run-side-2', 'char-echo-run-side-3', 'char-echo-run-side-4',
+  'char-echo-run-back-1', 'char-echo-run-back-2', 'char-echo-run-back-3', 'char-echo-run-back-4',
+  'char-magnet-run-side-1', 'char-magnet-run-side-2', 'char-magnet-run-side-3', 'char-magnet-run-side-4',
+  'char-magnet-run-back-1', 'char-magnet-run-back-2', 'char-magnet-run-back-3', 'char-magnet-run-back-4',
+  'char-dash-run-side-1', 'char-dash-run-side-2', 'char-dash-run-side-3', 'char-dash-run-side-4',
+  'char-dash-run-back-1', 'char-dash-run-back-2', 'char-dash-run-back-3', 'char-dash-run-back-4',
+  // per-class front-run frames are derived canvas copies of the class portraits
   'player-walk-front-1', 'player-walk-front-2', 'player-walk-side-1', 'player-walk-side-2', 'player-walk-back-1', 'player-walk-back-2',
   'player-idle-1', 'player-idle-2', 'player-idle-3',
   'player-idle-new-1', 'player-idle-new-2', 'player-idle-new-3',
@@ -172,13 +178,21 @@ function buildClassDirectionFrames() {
     // (side profile, back view) with per-frame stride, else derived variants
     const sideImg = (d.side && imgs[d.side] && imgs[d.side].complete) ? keyOutBackground(imgs[d.side]) : null;
     const backImg = (d.back && imgs[d.back] && imgs[d.back].complete) ? keyOutBackground(imgs[d.back]) : null;
+    // a real frame is a generated PNG (char-<cls>-run-side/back-<f>); if it loaded,
+    // NEVER overwrite it with a squash-derived copy — that killed the run cycle
+    const realFrame = (dir, f) => {
+      const im = imgs[`char-${cls}-run-${dir}-${f}`];
+      return im && im.complete && im.naturalWidth ? im : null;
+    };
     for (let f = 1; f <= 4; f++) {
       const stride = f % 2 === 1 ? 0.04 : -0.04;   // subtle per-frame squash
       const strideShift = (f === 1 || f === 3) ? 2 : -1;  // leg offset per frame
       imgs[`char-${cls}-run-front-${f}`] = mk(g => {
         g.translate(W / 2, H); g.scale(1 + stride, 1 - stride); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
       });
-      imgs[`char-${cls}-run-back-${f}`] = mk(g => {
+      if (realFrame('back', f)) {
+        imgs[`char-${cls}-run-back-${f}`] = realFrame('back', f);
+      } else imgs[`char-${cls}-run-back-${f}`] = mk(g => {
         if (backImg) {
           // real back sprite, scaled into the front box + stride bob
           const bw = backImg.naturalWidth || backImg.width, bh = backImg.naturalHeight || backImg.height;
@@ -186,7 +200,9 @@ function buildClassDirectionFrames() {
           g.drawImage(backImg, (W - bw * s) / 2, (H - bh * s) + strideShift, bw * s, bh * s);
         } else { g.translate(W, 0); g.scale(-1, 1); g.filter = 'brightness(0.75) contrast(1.1)'; g.drawImage(src, 0, 0); }
       });
-      imgs[`char-${cls}-run-side-${f}`] = mk(g => {
+      if (realFrame('side', f)) {
+        imgs[`char-${cls}-run-side-${f}`] = realFrame('side', f);
+      } else imgs[`char-${cls}-run-side-${f}`] = mk(g => {
         if (sideImg) {
           // REAL side profile from its own sprite + per-frame stride offset
           const sw = sideImg.naturalWidth || sideImg.width, sh = sideImg.naturalHeight || sideImg.height;
@@ -3814,7 +3830,7 @@ window.__modStage = 'mid-draw';
       // ECHO SIDE-RUN: echter Bein-Versatz (user's design) — oberer/unterer
       // Sprite-Hälfte getrennt gezeichnet, Unterkörper stridet gegenläufig.
       // Kein Kippen, keine Squash — sieht aus wie echtes Seitwärtslaufen.
-      const isEchoSide = window.__selectedChar === 'echo' && (player.facing === 'left' || player.facing === 'right') && player.moving && player.kickAnim <= 0 && player.punchAnim <= 0;
+      const isEchoSide = false; // real sprites now, no squash hack
       if (isEchoSide) {
         const stridePhase = Math.floor(player.walkT * 8) % 4;   // 0..3
         const bobY = (stridePhase === 1 || stridePhase === 3) ? -2 : 0;
