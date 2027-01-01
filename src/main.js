@@ -330,33 +330,13 @@ pollRealFrames();
 function spriteFor(base, facing, moving, walkT) {
   // redesigned 3-frame cycles take priority when available
   if (base === 'player') {
-    // CLASS SPRITES take priority over everything: run cycles + punch frames
-    // are class-colored versions of the original animation set, so the
-    // character turns in every direction AND stays their own look when
-    // attacking — no more generic-avatar flash mid-swing.
-    const clsBase = ['echo', 'magnet', 'dash'].includes(window.__selectedChar) ? 'char-' + window.__selectedChar : null;
-    if (clsBase) {
-      if (player && player.punchAnim > 0) {
-        const clsPunch = `${clsBase}-punch-${player.punchAnim > .11 ? 1 : 2}`;
-        if (okImg(clsPunch)) return clsPunch;
-      }
-      if (moving) {
-        const f4 = (Math.floor(walkT * 10) % 4) + 1;
-        const dir = facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side';
-        const runKey = `${clsBase}-run-${dir}-${f4}`;
-        // real PNG frame first, derived fallback ('-fb') second — the fallback
-        // is only shown while the real frame is still downloading
-        if (okImg(runKey)) return runKey;
-        const fbKey = `${clsBase}-fb-run-${dir}-${f4}`;
-        if (okImg(fbKey)) return fbKey;
-        // NOTHING below may show the generic old avatar while the player's
-        // class is chosen — return the class portrait with correct facing
-        // rather than the blue tracksuit, no matter what.
-        if (facing === 'up' && okImg(clsBase + '-back')) return clsBase + '-back';
-        if (okImg(clsBase)) return clsBase;
-      }
-      if (facing === 'up' && okImg(clsBase + '-back')) return clsBase + '-back';
-      if (okImg(clsBase)) return clsBase;
+    // ONE AVATAR ONLY: the player is always the proven original character
+    // (the 'player-*' frame set that always animated correctly). The skill
+    // chosen in the menu changes the ABILITY, never the body — no class
+    // sprites, no reload lottery.
+    if (player && player.punchAnim > 0) {
+      const pk = `player-punch-${player.punchAnim > .11 ? 1 : 2}`;
+      if (okImg(pk)) return pk;
     }
     const f3 = (Math.floor((moving ? walkT : performance.now() / 1000) * 6) % 3) + 1; // 6 fps
     if (moving) {
