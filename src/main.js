@@ -583,7 +583,7 @@ function brStartRoyale() {
   brStart();
   brSpawnFighters(map, SOLID, brMkFighter);
   brScatterLoot();
-  qtoast('🪂 ROYALE: 12 fighters dropped. 0:30 grace — loot fast, no attacking!', 'quest');
+  qtoast('🪂 ROYALE: 12 fighters dropped. 1:30 grace — loot up, grab armor, no attacking!', 'quest');
 }
 // hex color helper: lighten (+amt) or darken (-amt) a #rrggbb color
 function shade(hex, amt) {
@@ -593,18 +593,21 @@ function shade(hex, amt) {
   const b = Math.max(0, Math.min(255, (n & 255) + amt));
   return `rgb(${r},${g},${b})`;
 }
-// ground loot for the looting phase: gear + coins scattered on walkable tiles
+  // loot phase: gear (with ARMOR heavily weighted) + guns + coins. 200 drops
+  // over the map — people should come out of the grace actually geared.
 function brScatterLoot() {
   lootDrops.length = 0;
   let placed = 0, tries = 0;
-  while (placed < 110 && tries < 6000) {
+  while (placed < 200 && tries < 12000) {
     tries++;
     const tx = 2 + (Math.random() * (MAP_W - 4) | 0), ty = 2 + (Math.random() * (MAP_H - 4) | 0);
     if (SOLID.has(map[ty * MAP_W + tx])) continue;
     const x = tx * TILE + 16, y = ty * TILE + 16;
-    if (Math.random() < .38) {
-      // gear drop from the non-cult pool (tiered so late map = better gear)
-      const pool = GEAR.filter(g => !g.cult);
+    if (Math.random() < .5) {
+      // gear drop from the non-cult pool, weighted: armor pieces spawn more
+      // than attack trinkets so fights last longer (armor = damage reduction)
+      const pool = [];
+      for (const g of GEAR) if (!g.cult) { const w = g.slot === 'armor' ? 3 : 1; for (let i = 0; i < w; i++) pool.push(g); }
       const g = pool[(Math.random() * pool.length) | 0];
       lootDrops.push({ x, y, type: 'gear', gear: g, vx: 0, vy: 0, t: 0 });
     } else if (Math.random() < .68) {
@@ -621,6 +624,18 @@ function brCheckPlayerKillAI(ai) {
   if (BR.active && BR.phase === 'fight' && brFighters().includes(ai)) {
     brCreditKill(brApi(), ai, 'Top G');
   }
+}
+// THE shared player-damage funnel. Every hit on the player goes through here
+// so armor applies uniformly (it used to only apply at some damage sites —
+// part of why fights were over so fast and gear felt pointless).
+// dmg: raw incoming damage · dx/dy: knockback direction (0 = none)
+function hurtPlayer(dmg, dx = 0, dy = 0) {
+  const reduced = Math.max(1, Math.round(dmg - gearArmor() * 0.5));
+  player.hp -= reduced;
+  player.lastHurt = 0;
+  addFloat(player.x, player.y - 52, `-${reduced}`, '#ff6a6a');
+  if (reduced >= 8) trauma = Math.min(1, trauma + .25);
+  SFX.hurt();
 }
 function brZoneHurtPlayer(dt) {
   if (!BR.active || BR.phase !== 'fight') return; // grace = safe, zone is preview only
@@ -913,9 +928,10 @@ window.__modStage = 'gear';
 const GEAR = [
   { id: 'bandana',    name: 'Studded Bandana',  slot: 'attack', val: 2, color: '#d05050', kind: 'cap',  drop: 1.0 },
   { id: 'knuckles',   name: 'Iron Knuckles',    slot: 'attack', val: 3, color: '#8a8a94', kind: 'gem',  drop: 0.55 },
-  { id: 'leather',    name: 'Leather Jerkin',   slot: 'armor',  val: 2, color: '#8a6a4a', kind: 'shirt', drop: 0.7 },
-  { id: 'chainmail',  name: 'Chainmail Shirt',  slot: 'armor',  val: 4, color: '#7a8296', kind: 'shirt', drop: 0.3 },
-  { id: 'cult_shroud',name: 'Cultist Shroud',   slot: 'armor',  val: 3, color: '#3a3340', kind: 'shirt', drop: 0.4, cult: true },
+  { id: 'leather',    name: 'Leather Jerkin',   slot: 'armor',  val: 3, color: '#8a6a4a', kind: 'shirt', drop: 0.7 },
+  { id: 'chainmail',  name: 'Chainmail Shirt',  slot: 'armor',  val: 6, color: '#7a8296', kind: 'shirt', drop: 0.3 },
+  { id: 'plate',      name: 'Plate Cuirass',    slot: 'armor',  val: 9, color: '#c8b868', kind: 'shirt', drop: 0.12 },
+  { id: 'cult_shroud',name: 'Cultist Shroud',   slot: 'armor',  val: 4, color: '#3a3340', kind: 'shirt', drop: 0.4, cult: true },
   { id: 'ash_pommel', name: 'Ashen Pommel',     slot: 'attack', val: 4, color: '#8a5a6a', kind: 'gem',  drop: 0.25, cult: true },
 ];
 let lootDrops = []; // {x,y,type:'coin'|'gear'|'gun',gear?,gun?,amt,vx,vy,t}

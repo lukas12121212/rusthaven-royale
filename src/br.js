@@ -12,7 +12,7 @@ export const BR = {
   phase: 'idle',       // idle | grace | fight | won | lost
   fighters: [],        // AI braves: {x,y,hp,maxHp,level,gearAtk,gearArm,name,color,alive,state,target,nextThink,hitFlash}
   graceT: 0,           // countdown remaining in grace phase
-  GRACE_LEN: 30,       // 30 seconds of looting — was 300 (5 min), too slow
+  GRACE_LEN: 90,       // 90 seconds of looting — longer so people gear up before the brawl
   zone: { cx: 0, cy: 0, r: 0, targetR: 0, tx: 0, ty: 0 }, // in px, shrinking
   aliveCount: 12,
   killFeed: [],        // {text, t}
@@ -56,7 +56,9 @@ export function brStart() {
   BR.aliveCount = 12;
   // the zone exists from the drop so you can always SEE where it will close
   // during the looting phase (it only starts shrinking once grace ends)
-  BR.zone = { cx: MAP_W * TILE / 2, cy: MAP_H * TILE / 2, r: 1500, targetR: 1500, tx: MAP_W * TILE / 2, ty: MAP_H * TILE / 2, timer: 45 };
+  // bigger starting zone + slower shrink = longer matches. Early circles give
+  // 70s to loot the whole map, late ones 18s so the endgame still tightens up.
+  BR.zone = { cx: MAP_W * TILE / 2, cy: MAP_H * TILE / 2, r: 2600, targetR: 2600, tx: MAP_W * TILE / 2, ty: MAP_H * TILE / 2, timer: 70 };
   // NOTE: fighters are created in main.js on brStart (needs SOLID/map)
   return BR;
 }
@@ -136,8 +138,8 @@ export function brUpdate(dt, api) {
   const shrinkNum = Math.round(Math.log(z.targetR / 180) / Math.log(1 / 0.72)) ; // how deep we are
   const lateGame = z.targetR < 900;                     // ~last 5 circles
   if (z.timer <= 0 && z.targetR > 180) {
-    z.timer = lateGame ? 14 : 45;                        // late: 14s per circle
-    z.targetR = Math.max(180, z.targetR * (lateGame ? 0.62 : 0.72)); // late: much tighter
+    z.timer = lateGame ? 18 : 70;                        // longer circles: matches last, loot matters
+    z.targetR = Math.max(180, z.targetR * (lateGame ? 0.68 : 0.78)); // gentler squeeze
     // new center biased inside the old circle
     const ang = Math.random() * Math.PI * 2;
     const off = (z.r - z.targetR) * 0.5 * Math.random();
@@ -259,7 +261,7 @@ export function brCreditKill(api, f, byName) {
 export function brHudLines() {
   if (!BR.active) return [];
   const lines = [];
-  if (BR.phase === 'grace') lines.push(`GRACE: ${Math.ceil(BR.graceT)}s — no attacks allowed`);
+  if (BR.phase === 'grace') lines.push(`GRACE: ${Math.ceil(BR.graceT)}s — loot up, no attacks yet`);
   if (BR.phase === 'fight') lines.push(`ALIVE: ${BR.aliveCount} · ZONE shrinking`);
   for (const k of BR.killFeed) lines.push(k.text);
   return lines;
