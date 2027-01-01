@@ -2567,10 +2567,11 @@ function applyCharSel() {
   localStorage.setItem('rusthaven_char', charSel);
 }
 function charSelectKey(key) {
-  const order = ['echo', 'magnet', 'dash'];
+  // visual tree order: 1=HOOK(magnet) 2=TELEPORT(echo) 3=SPEED(dash)
+  const order = ['magnet', 'echo', 'dash'];
   const i = order.indexOf(charSel);
-  if (key === '1') charSel = 'echo';
-  else if (key === '2') charSel = 'magnet';
+  if (key === '1') charSel = 'magnet';
+  else if (key === '2') charSel = 'echo';
   else if (key === '3') charSel = 'dash';
   else if (key === 'arrowleft') charSel = order[(i + 2) % 3];
   else if (key === 'arrowright') charSel = order[(i + 1) % 3];
