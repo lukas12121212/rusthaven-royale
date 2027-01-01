@@ -64,10 +64,12 @@ server.on('upgrade', (req, socket) => {
     id: nextId++, ws: socket, name: 'Player', cls: 'echo',
     x: 50 * 32, y: 33 * 32, hp: 100, facing: 'down', moving: false,
     alive: true, matchId: null, kills: 0, buf: Buffer.alloc(0),
+    pid: null, lastSeen: Date.now(),
   };
   players.set(player.id, player);
 
   socket.on('data', chunk => {
+    player.lastSeen = Date.now();
     player.buf = Buffer.concat([player.buf, chunk]);
     let frame;
     while ((frame = readFrame(player.buf))) {
@@ -131,11 +133,24 @@ function sendToMatch(matchId, obj) {
 // ---- message handling ----
 function handleMessage(p, m) {
   switch (m.t) {
-    case 'hello':
+    case 'hello': {
       p.name = (m.name || 'Player').slice(0, 12);
       p.cls = ['echo', 'magnet', 'dash'].includes(m.cls) ? m.cls : 'echo';
       p.wantSize = Math.max(2, Math.min(MAX_PLAYERS, +m.size || 6));
       p.coop = !!m.coop;   // co-op queue: teammates grouped together
+      p.lastSeen = Date.now();
+      // IDENTITY DEDUPE: a page reconnect (cancel → requeue, resize, refresh)
+      // keeps the same client pid — kill every ghost of that pid so a lobby
+      // never counts the same human twice. This was the "instant start with
+      // a fake full lobby" bug.
+      p.pid = String(m.pid || p.id);
+      for (const o of [...players.values()]) {
+        if (o === p || o.pid !== p.pid) continue;
+        const qi = queue.indexOf(o.id); if (qi >= 0) queue.splice(qi, 1);
+        if (o.matchId) { const om = matches.get(o.matchId); if (om) om.players.delete(o.id); }
+        try { o.ws.destroy(); } catch (e) {}
+        players.delete(o.id);
+      }
       // join the matchmaking queue — matches group players by wanted size,
       // a lobby fills with anyone willing (their lobby size may be adjusted up)
       p.joinT = Date.now();
@@ -146,15 +161,22 @@ function handleMessage(p, m) {
       queue.push(p.id);
       send(p.ws, { t: 'queued', pos: queue.length, size: p.wantSize, need: Math.max(1, p.wantSize - queue.length) });
       break;
+    }
     case 'cancel': {
+      p.lastSeen = Date.now();
       // leave the queue — clears the slot so a lobby resize doesn't ghost
       const qi = queue.indexOf(p.id);
       if (qi >= 0) queue.splice(qi, 1);
       send(p.ws, { t: 'cancelled' });
       break;
     }
+    case 'ping':
+      // heartbeat from a queued client — proves this tab is still alive
+      p.lastSeen = Date.now();
+      break;
     case 'state':
       // authoritative-ish client state (like many indie games): trust x/y/hp
+      p.lastSeen = Date.now();
       p.x = +m.x || p.x; p.y = +m.y || p.y; p.hp = +m.hp;
       p.facing = m.facing || p.facing; p.moving = !!m.moving;
       if (m.alive === false && p.alive) { p.alive = false; }
@@ -163,6 +185,9 @@ function handleMessage(p, m) {
       break;
     case 'hit':
       // player reports hitting another player: apply damage server-side
+      // 30s grace: no damage until the match is 30s old (looting phase)
+      const match = matches.get(p.matchId);
+      if (match && (Date.now() - match.startedAt) < 30000) break;
       const target = players.get(m.target);
       if (target && target.alive && p.matchId === target.matchId) {
         target.hp -= (m.dmg || 10);
@@ -192,14 +217,30 @@ function handleMessage(p, m) {
 // "6" queuer meant you waited for HIS lobby. That was the bug.)
 setInterval(() => {
   const now = Date.now();
-  // drop stale entries (players gone without a close frame)
-  for (let i = queue.length - 1; i >= 0; i--) if (!players.get(queue[i])) queue.splice(i, 1);
+  // drop stale entries: gone without a close frame, socket dead, or no
+  // heartbeat for 25s — dead tabs must never hold a queue slot (ghost
+  // players that "queue like you" and then follow you in-game)
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const q = players.get(queue[i]);
+    if (!q || q.ws.destroyed || now - (q.lastSeen || 0) > 25000) queue.splice(i, 1);
+  }
   if (!queue.length) return;
 
+  // GHOST SHIELD: the same human can briefly hold several queue slots (cancel
+  // → requeue races). Only the NEWEST connection per pid may queue — an older
+  // ghost of the same pid is skipped, so a lobby can never match you WITH
+  // yourself (the "two Top Gs standing in the match" bug).
+  const newestByPid = new Map();
+  for (const id of queue) {
+    const q = players.get(id); if (!q) continue;
+    const prev = newestByPid.get(q.pid);
+    if (!prev || (players.get(prev)?.joinT || 0) < (q.joinT || 0)) newestByPid.set(q.pid, id);
+  }
   // group the queue into lobbies by (size, coop)
   const lobbies = new Map(); // key -> [ids]
   for (const id of queue) {
     const q = players.get(id); if (!q) continue;
+    if (newestByPid.get(q.pid) !== id) continue; // older ghost of the same human
     const key = `${q.wantSize}:${q.coop ? 'coop' : 'pvp'}`;
     if (!lobbies.has(key)) lobbies.set(key, []);
     lobbies.get(key).push(id);
@@ -233,7 +274,7 @@ setInterval(() => {
       p.x = Math.round(50 * 32 + Math.cos(a) * 260); p.y = Math.round(33 * 32 + Math.sin(a) * 200);
       p.hp = 100; p.alive = true; p.matchId = matchId;
       send(p.ws, { t: 'start', matchId, yourId: p.id, cls: p.cls, name: p.name, coop,
-        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, name: o.name, cls: o.cls, x: o.x, y: o.y, coop }; }) });
+        players: [...roster].map(oid => { const o = players.get(oid); return { id: o.id, pid: o.pid, name: o.name, cls: o.cls, x: o.x, y: o.y, coop }; }) });
       i++;
     }
   }
@@ -256,7 +297,7 @@ setInterval(() => {
   for (const p of players.values()) {
     if (!p.matchId || !p.alive && p.hp <= 0) continue;
     if (!byMatch.has(p.matchId)) byMatch.set(p.matchId, []);
-    byMatch.get(p.matchId).push({ id: p.id, name: p.name, cls: p.cls, x: Math.round(p.x), y: Math.round(p.y), hp: Math.round(p.hp), facing: p.facing, moving: p.moving, kills: p.kills || 0 });
+    byMatch.get(p.matchId).push({ id: p.id, pid: p.pid, name: p.name, cls: p.cls, x: Math.round(p.x), y: Math.round(p.y), hp: Math.round(p.hp), facing: p.facing, moving: p.moving, kills: p.kills || 0 });
   }
   for (const [matchId, list] of byMatch) {
     // include dead players as spectators count

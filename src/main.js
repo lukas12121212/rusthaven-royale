@@ -446,6 +446,8 @@ const mpQText = () => document.getElementById('mpQText');
 const mpQEl = () => document.getElementById('mpQueue');
 
 window.__mpQueue = () => {
+  // ONE QUEUE AT A TIME: clicking the other mode while queued does nothing
+  if (mpIsQueued()) { mpQText().textContent = 'Already in queue — ✖ cancel first, then join a new lobby.'; return; }
   mpMode = true;
   mpQEl().style.display = 'block';
   document.getElementById('mpCancel').style.display = 'inline-block';
@@ -487,6 +489,8 @@ window.__startSolo = () => {
 
 // CO-OP: queue online with a friend — you join as ALLIES vs a bot squad
 window.__startCoop = () => {
+  // ONE QUEUE AT A TIME: clicking the other mode while queued does nothing
+  if (mpIsQueued()) { mpQText().textContent = 'Already in queue — ✖ cancel first, then join a new lobby.'; return; }
   mpMode = true;
   mpQEl().style.display = 'block';
   const size = parseInt(document.getElementById('coopSize')?.value || '4', 10);
@@ -525,6 +529,14 @@ window.__startCoop = () => {
 })();
 
 function mpEvent(m) {
+  if (m.t === 'alreadyQueued') {
+    mpQText().textContent = 'Already in queue — ✖ cancel first, then join a new lobby.';
+    return;
+  }
+  if (m.t === 'cancelled') {
+    mpWaiting = false;
+    return;
+  }
   if (m.t === 'queued') {
     mpWaiting = true;
     mpQText().textContent = `In queue (${m.size} lobby) — position ${m.pos}. Waiting for ${m.need} more fighter${m.need === 1 ? '' : 's'}…`;
@@ -983,7 +995,7 @@ function updateGL(dt) {
     SFX.kick();
     const R = 95;
     for (const f of BR.fighters) {
-      if (!f.alive) continue;
+      if (!f.alive || (BR.active && BR.phase !== 'fight')) continue; // no grenade damage in grace
       const d = Math.hypot(f.x - gr.x, f.y - gr.y);
       if (d < R) {
         f.hp -= gr.dmg * (1 - d / R); f.hitFlash = .3;
@@ -1078,9 +1090,9 @@ function updateGuns(dt) {
   if (heldGun && heldGun.ammo <= 0) heldGun = null;
   for (const b of gunBullets) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-    // hit BR fighters
+    // hit BR fighters (never during the 30s grace — looting phase is peaceful)
     for (const f of BR.fighters) {
-      if (!f.alive) continue;
+      if (!f.alive || (BR.active && BR.phase !== 'fight')) continue;
       if (Math.hypot(f.x - b.x, (f.y - 18) - b.y) < 20) {
         f.hp -= b.dmg; f.hitFlash = .15;
         addFloat(f.x, f.y - 46, `-${Math.round(b.dmg)}`, '#ffe28a');
