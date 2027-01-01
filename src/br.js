@@ -283,6 +283,7 @@ export function brPlayerKilledBy(api, by) {
   BR.rank = BR.aliveCount; // current alive count = your placement
   BR.phase = 'lost';
   BR.spectating = true;    // stay in the match as a ghost — watch it end
+  trauma = 0;              // kill the screenshake dead, right now
   api.onPlayerDeath(by);
 }
 

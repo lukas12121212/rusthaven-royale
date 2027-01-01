@@ -3048,6 +3048,7 @@ function update(dt) {
   // it's ticked further down; this block only freezes YOUR actions.
   const spectate = BR.spectating;
   if (spectate) {
+    trauma = 0; // ghost = zero shake, always — nothing may re-raise it
     let sx = 0, sy = 0;
     if (keys['w'] || keys['arrowup']) sy = -1;
     if (keys['s'] || keys['arrowdown']) sy = 1;
