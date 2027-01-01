@@ -103,8 +103,10 @@ export function brSpawnFighters(map, SOLID, mkFighter, realPlayers = [], coop = 
 // ---- AI ----
 export function brUpdate(dt, api) {
   if (!BR.active) return;
-  // match over: freeze the simulation — no more zone burn or AI brawls
-  if (BR.phase !== 'grace' && BR.phase !== 'fight') return;
+  // match over: freeze the simulation — no more zone burn or AI brawls.
+// SPECTATE EXCEPTION: after the player dies ('lost') the match must KEEP
+// running — the ghost camera watches the survivors finish the game.
+  if (BR.phase !== 'grace' && BR.phase !== 'fight' && !(BR.phase === 'lost' && BR.spectating)) return;
   const t = api.now();
   // TRUTH PASS: aliveCount is always derived from who is actually alive —
   // kills through any path (bullets, fists, GL splash, zone, AI brawl) keep
@@ -257,15 +259,17 @@ function killFighter(f, api, by) {
   // allies remain, the whole squad wins together.
   if (BR.phase === 'fight') {
     const living = BR.fighters.filter(f => f.alive);
+    // the PLAYER counts toward aliveCount while alive; after death we're just
+    // spectating, so the win check must be based on the AI roster alone
+    const playerAlive = !BR.spectating;
+    const humansLeft = playerAlive ? 1 : 0;
     if (BR.mode === 'coop') {
       if (living.length === 0) { BR.phase = 'won'; api.onWin(); }   // squad sweep
-    } else if (BR.aliveCount <= 1) {
-      // match over — the last fighter standing wins. If the PLAYER is the one
-      // alive: victory royale. If the player is dead (spectating): the bot
-      // wins, and the spectator sees who took the crown.
+    } else if (BR.aliveCount <= humansLeft) {
+      // nobody left but (maybe) the player
       BR.phase = 'won';
-      if (living[0] && living[0].isPlayer !== false && !BR.spectating) api.onWin();
-      else api.onSpectateEnd(living[0]);
+      if (humansLeft === 1) api.onWin();
+      else api.onSpectateEnd(living[0]);   // a bot took the crown
     }
   }
 }
