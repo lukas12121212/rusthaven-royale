@@ -211,17 +211,21 @@ function buildClassDirectionFrames() {
     for (let f = 1; f <= 4; f++) {
       const stride = f % 2 === 1 ? 0.04 : -0.04;   // subtle per-frame squash
       const strideShift = (f === 1 || f === 3) ? 2 : -1;  // leg offset per frame
-      imgs[`char-${cls}-run-front-${f}`] = tinted(`player-run-front-${f}`) || mk(g => {
+      const realFront = realFrame('front', f);
+      imgs[`char-${cls}-run-front-${f}`] = realFront
+        || tinted(`player-run-front-${f}`) || mk(g => {
         g.translate(W / 2, H); g.scale(1 + stride, 1 - stride); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
       });
       // the generated 'back' sets alternate true back views (even frames)
       // with 3/4 side views (odd frames) — for the up-cycle use ONLY the
       // real back views so running north never shows a turned character
-      const tintedBack = tinted(`player-run-back-${f}`);
-      if (tintedBack) {
-        imgs[`char-${cls}-run-back-${f}`] = tintedBack;
-      } else if (realFrame('back', f)) {
+      // REAL generated frames win, always. Tinted generic frames are only a
+      // fallback while the real PNGs load. (Overwriting real frames with
+      // tinted copies was the "works, then breaks again" bug.)
+      if (realFrame('back', f)) {
         imgs[`char-${cls}-run-back-${f}`] = realFrame('back', f);
+      } else if (tinted(`player-run-back-${f}`)) {
+        imgs[`char-${cls}-run-back-${f}`] = tinted(`player-run-back-${f}`);
       } else imgs[`char-${cls}-run-back-${f}`] = mk(g => {
         if (backImg) {
           // real back sprite, scaled into the front box + stride bob
@@ -230,11 +234,10 @@ function buildClassDirectionFrames() {
           g.drawImage(backImg, (W - bw * s) / 2, (H - bh * s) + strideShift, bw * s, bh * s);
         } else { g.translate(W, 0); g.scale(-1, 1); g.filter = 'brightness(0.75) contrast(1.1)'; g.drawImage(src, 0, 0); }
       });
-      const tintedSide = tinted(`player-run-side-${f}`);
-      if (tintedSide) {
-        imgs[`char-${cls}-run-side-${f}`] = tintedSide;
-      } else if (realFrame('side', f)) {
+      if (realFrame('side', f)) {
         imgs[`char-${cls}-run-side-${f}`] = realFrame('side', f);
+      } else if (tinted(`player-run-side-${f}`)) {
+        imgs[`char-${cls}-run-side-${f}`] = tinted(`player-run-side-${f}`);
       } else imgs[`char-${cls}-run-side-${f}`] = mk(g => {
         if (sideImg) {
           // REAL side profile from its own sprite + per-frame stride offset
@@ -297,19 +300,8 @@ function spriteFor(base, facing, moving, walkT) {
       }
       if (moving) {
         const f4 = (Math.floor(walkT * 10) % 4) + 1;
-        // ECHO SPECIAL: real side-run frames from the user's python sprite set
-        // (left runs the same frames flipped by the draw code)
-        if (window.__selectedChar === 'echo' && (facing === 'left' || facing === 'right')) {
-          const f8 = (Math.floor(walkT * 10) % 8) + 1;
-          if (okImg(`char-echo-srun-${f8}`)) return `char-echo-srun-${f8}`;
-        }
         const runKey = `${clsBase}-run-${facing === 'down' ? 'front' : facing === 'up' ? 'back' : 'side'}-${f4}`;
         if (okImg(runKey)) return runKey;
-      }
-      // idle: echo gets the user's python 4-frame breathing set
-      if (window.__selectedChar === 'echo' && !moving) {
-        const fi = (Math.floor(performance.now() / 400) % 4) + 1;
-        if (okImg(`char-echo-idle-${fi}`)) return `char-echo-idle-${fi}`;
       }
       if (facing === 'up' && okImg(clsBase + '-back')) return clsBase + '-back';
       if (okImg(clsBase)) return clsBase;
