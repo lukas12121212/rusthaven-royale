@@ -1293,6 +1293,9 @@ function updateLoot(dt) {
     l.t += dt;
     l.x += l.vx * dt; l.y += l.vy * dt;
     l.vx *= 0.88; l.vy *= 0.88;
+    // GHOSTS CAN'T LOOT: a spectator has no body — nothing gets magnetized,
+    // nothing gets picked up. Loot just sits there untouched.
+    if (BR.spectating) continue;
     // magnet pickup
     const d = Math.hypot(player.x - l.x, player.y - l.y);
     if (d < 60) { l.x += (player.x - l.x) * 6 * dt; l.y += (player.y - l.y) * 6 * dt; }
@@ -1666,6 +1669,8 @@ let invOpen = false;
 // All equipped gear applies its stat; the panel shows exactly what Top G wears.
 let stash = []; // unequipped gear items
 function toggleInv(force) {
+  // ghosts can't fiddle with gear — spectator stays pure
+  if (BR.spectating) { invOpen = false; invEl.style.display = 'none'; return; }
   invOpen = force !== undefined ? force : !invOpen;
   if (invOpen && dialogOpen) closeDialog();
   if (dialogOpen && invOpen) { invOpen = false; }
