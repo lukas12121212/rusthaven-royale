@@ -175,6 +175,29 @@ function buildClassDirectionFrames() {
       transform(g);
       return c;
     };
+    // CLASS TINT: recolor the proven player-run frames (the original blue
+    // character's 12-frame set) so every class runs with the SAME good
+    // animation, only in its own color — no squash hacks, no AI frames
+    const TINT = { echo: '#a97fe0', magnet: '#e0963a', dash: '#4fb7e8' }[cls] || null;
+    const tinted = (frameName) => {
+      const im = imgs[frameName];
+      if (!im || !im.complete || !im.naturalWidth) return null;
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+      const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+      const s = Math.min(W / iw, H / ih);
+      g.drawImage(im, (W - iw * s) / 2, (H - ih * s), iw * s, ih * s);
+      if (TINT) {
+        g.globalCompositeOperation = 'source-atop';
+        g.globalAlpha = 0.38;
+        g.fillStyle = TINT;
+        g.fillRect(0, 0, W, H);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
+      }
+      return c;
+    };
     // run frames per direction: real directional sprites when available
     // (side profile, back view) with per-frame stride, else derived variants
     const sideImg = (d.side && imgs[d.side] && imgs[d.side].complete) ? keyOutBackground(imgs[d.side]) : null;
@@ -188,15 +211,15 @@ function buildClassDirectionFrames() {
     for (let f = 1; f <= 4; f++) {
       const stride = f % 2 === 1 ? 0.04 : -0.04;   // subtle per-frame squash
       const strideShift = (f === 1 || f === 3) ? 2 : -1;  // leg offset per frame
-      imgs[`char-${cls}-run-front-${f}`] = mk(g => {
+      imgs[`char-${cls}-run-front-${f}`] = tinted(`player-run-front-${f}`) || mk(g => {
         g.translate(W / 2, H); g.scale(1 + stride, 1 - stride); g.translate(-W / 2, -H); g.drawImage(src, 0, 0);
       });
       // the generated 'back' sets alternate true back views (even frames)
       // with 3/4 side views (odd frames) — for the up-cycle use ONLY the
       // real back views so running north never shows a turned character
-      const realBack = realFrame('back', f % 2 === 0 ? f : f + 1);
-      if (realBack) {
-        imgs[`char-${cls}-run-back-${f}`] = realBack;
+      const tintedBack = tinted(`player-run-back-${f}`);
+      if (tintedBack) {
+        imgs[`char-${cls}-run-back-${f}`] = tintedBack;
       } else if (realFrame('back', f)) {
         imgs[`char-${cls}-run-back-${f}`] = realFrame('back', f);
       } else imgs[`char-${cls}-run-back-${f}`] = mk(g => {
@@ -207,7 +230,10 @@ function buildClassDirectionFrames() {
           g.drawImage(backImg, (W - bw * s) / 2, (H - bh * s) + strideShift, bw * s, bh * s);
         } else { g.translate(W, 0); g.scale(-1, 1); g.filter = 'brightness(0.75) contrast(1.1)'; g.drawImage(src, 0, 0); }
       });
-      if (realFrame('side', f)) {
+      const tintedSide = tinted(`player-run-side-${f}`);
+      if (tintedSide) {
+        imgs[`char-${cls}-run-side-${f}`] = tintedSide;
+      } else if (realFrame('side', f)) {
         imgs[`char-${cls}-run-side-${f}`] = realFrame('side', f);
       } else imgs[`char-${cls}-run-side-${f}`] = mk(g => {
         if (sideImg) {
