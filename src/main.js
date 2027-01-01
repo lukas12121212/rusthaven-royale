@@ -940,11 +940,11 @@ let lootDrops = []; // {x,y,type:'coin'|'gear'|'gun',gear?,gun?,amt,vx,vy,t}
 window.__modStage = 'guns';
 const GUNS = [
   // chaotic-but-fair loadout: everything full-auto except the pistol's 3-spray
-  { id: 'handgun', name: '9mm Handgun', ammo: 14, dmg: 9,  rate: 0.42, speed: 520, spread: 0.07, burst: 3, color: '#c0c8d4', len: 7 },
-  { id: 'uzi',     name: 'Uzi',         ammo: 36, dmg: 5,  rate: 0.34, speed: 560, spread: 0.30, burst: 8, color: '#4a4a55', len: 9,  auto: true },
-  { id: 'ak47',    name: 'AK-47',       ammo: 10, dmg: 10, rate: 0.5,  speed: 640, spread: 0.12, burst: 10, color: '#7a5a34', len: 13, rifle: true, auto: true },
-  { id: 'm5',      name: 'M5 Carbine',  ammo: 10, dmg: 6,  rate: 0.55, speed: 700, spread: 0.16, burst: 10, color: '#3e4a32', len: 14, rifle: true, auto: true },
-  { id: 'shotgun', name: 'Shotgun',     ammo: 8,  dmg: 4,  rate: 1.0,  speed: 480, spread: 0.42, burst: 5, color: '#6e4a2a', len: 15, rifle: true, shotgun: true },
+  { id: 'handgun', name: '9mm Handgun', ammo: 14, dmg: 11, rate: 0.42, speed: 520, spread: 0.07, burst: 3, color: '#c0c8d4', len: 7 },
+  { id: 'uzi',     name: 'Uzi',         ammo: 36, dmg: 6,  rate: 0.34, speed: 560, spread: 0.30, burst: 8, color: '#4a4a55', len: 9,  auto: true },
+  { id: 'ak47',    name: 'AK-47',       ammo: 10, dmg: 12, rate: 0.5,  speed: 640, spread: 0.12, burst: 10, color: '#7a5a34', len: 13, rifle: true, auto: true },
+  { id: 'm5',      name: 'M5 Carbine',  ammo: 10, dmg: 8,  rate: 0.55, speed: 700, spread: 0.16, burst: 10, color: '#3e4a32', len: 14, rifle: true, auto: true },
+  { id: 'shotgun', name: 'Shotgun',     ammo: 8,  dmg: 5,  rate: 1.0,  speed: 480, spread: 0.42, burst: 5, color: '#6e4a2a', len: 15, rifle: true, shotgun: true },
 ];
 let heldGun = null;     // {gun, ammo} — rounds remaining
 let gunBullets = [];    // {x,y,vx,vy,life,dmg}
@@ -2259,13 +2259,14 @@ function doJojo() {
   const costLight = player.lightPts >= 2;
   if (!costDark && !costLight) { toast('Not enough energy (2 ✦ or 2 ◈).'); return; }
   if (costDark && (!costLight || player.karma < 0)) player.darkPts -= 2; else player.lightPts -= 2;
-  // COMBO: jab → J within 0.2s = +50% barrage damage & longer flurry
+  // COMBO: jab → J within 0.2s = +25% barrage damage & longer flurry
+  // (was +50% — the ORA-ORA rush deleted people, crit stays but tamer)
   const comboing = player.comboTimer > 0;
   if (comboing) {
     player.comboTimer = 0; player.comboCount = 1;
     addFloat(player.x, player.y - 64, 'COMBO RUSH!', '#e8a13a');
   }
-  jojo = { t: comboing ? 1.1 : .8, hits: 0, boost: comboing ? 1.5 : 1 };
+  jojo = { t: comboing ? 1.0 : .8, hits: 0, boost: comboing ? 1.25 : 1 };
   trauma = Math.min(1, trauma + .35);
   toast(comboing ? (player.karma < 0 ? 'VOID RUSH — ORA ORA ORA!' : 'RADIANT RUSH — ORA ORA ORA!')
     : (player.karma < 0 ? 'VOID RUSH!' : 'RADIANT RUSH!'));
@@ -2326,7 +2327,8 @@ function doKick() {
   if (player.kickCd > 0) return;
   player.kickCd = .95; player.kickAnim = .65;
   SFX.kick();
-  // COMBO: jab → kick within 0.2s = combo x1.5 damage + bigger launch
+  // COMBO: jab → kick within 0.2s = combo x1.25 damage + bigger launch
+  // (was 1.5x — one-shotting geared fighters made combos feel broken)
   const comboing = player.comboTimer > 0;
   if (comboing) {
     player.comboTimer = 0; player.comboCount = 1;
@@ -2335,7 +2337,7 @@ function doKick() {
   }
   const fv = facingVec();
   // roundhouse: hits a wide arc around the player — everything within 70px, front-biased
-  const dmg = Math.round((player.kickDmg + gearAttack() + (has('light', 'l1') || has('dark', 'd1') ? 8 : 0)) * (comboing ? 1.5 : 1));
+  const dmg = Math.round((player.kickDmg + gearAttack() + (has('light', 'l1') || has('dark', 'd1') ? 8 : 0)) * (comboing ? 1.25 : 1));
   strikeBRFighters(dmg, facingVec(), 54, 40);
   let hitAny = false;
   const allTargets = [...folk.filter(f => f.hp > 0).map(f => ({ e: f, ox: 16, hostile: false, civ: true })),
@@ -3369,6 +3371,11 @@ function ensureTerrainBake() {
         g.moveTo(gx, gy + 3); g.lineTo(gx + 1, gy); g.moveTo(gx + 2.5, gy + 3); g.lineTo(gx + 2, gy + 1);
         g.stroke();
       }
+      // occasional tiny wildflower dot for a meadow feel (1 in ~9 grass tiles)
+      if ((hsh % 9) === 0) {
+        g.fillStyle = (hsh & 2) ? 'rgba(240,220,120,0.5)' : 'rgba(230,150,190,0.45)';
+        g.beginPath(); g.arc(X + 6 + ((hsh >> 4) % 14), Y + 5 + ((hsh >> 9) % 14), 1.3, 0, 7); g.fill();
+      }
     }
     // wheat: golden stalks with ears
     if (t === T.WHEAT) {
@@ -3477,11 +3484,14 @@ function ensureTerrainBake() {
       g.fillStyle = 'rgba(0,0,0,0.2)';
       g.beginPath(); g.ellipse(cx2, Y + TILE - 2, 11, 4, 0, 0, 7); g.fill();
       g.fillStyle = '#5a4632'; g.fillRect(cx2 - 2.5, Y + TILE - 10, 5, 9);
-      for (let li = 0; li < 3; li++) {
-        const ly = Y + 2 + li * 7, lw = 14 - li * 3.5;
-        g.fillStyle = li === 0 ? '#3d4a24' : li === 1 ? '#48582c' : '#556836';
+      for (let li = 0; li < 4; li++) {
+        const ly = Y + li * 6, lw = 15 - li * 3.2;
+        g.fillStyle = li === 0 ? '#33401e' : li === 1 ? '#3d4a24' : li === 2 ? '#48582c' : '#556836';
         g.beginPath(); g.moveTo(cx2 - lw, ly + 9); g.lineTo(cx2, ly); g.lineTo(cx2 + lw, ly + 9); g.closePath(); g.fill();
       }
+      // moonlight/sun side highlight: lit left edge
+      g.fillStyle = 'rgba(255,235,170,0.10)';
+      g.beginPath(); g.moveTo(cx2 - 7, Y + 8); g.lineTo(cx2 - 2, Y + 2); g.lineTo(cx2 - 2, Y + 20); g.closePath(); g.fill();
     } else if (tt === T.BUSH) {
       g.fillStyle = 'rgba(0,0,0,0.16)';
       g.beginPath(); g.ellipse(cx2, Y + TILE - 3, 11, 4, 0, 0, 7); g.fill();
@@ -4258,18 +4268,34 @@ window.__modStage = 'mid-draw';
   }
   ctx.globalAlpha = 1;
 
-  // golden-hour grade: warm overlay + soft vignette, drawn in world space
-  ctx.fillStyle = 'rgba(232,161,58,0.06)';
+  // golden-hour grade, richer: warm wash + sun shafts + soft vignette.
+  // Three stacked light layers give the world depth without hurting fps.
+  ctx.fillStyle = 'rgba(232,161,58,0.07)';
   ctx.fillRect(camX - 20, camY - 20, cw + 40, ch + 40);
   // sky-tint wash on the very top of the screen (parallax feel)
   const sky = ctx.createLinearGradient(0, camY - 60, 0, camY + ch * 0.3);
-  sky.addColorStop(0, 'rgba(255,214,150,0.10)');
+  sky.addColorStop(0, 'rgba(255,214,150,0.13)');
   sky.addColorStop(1, 'rgba(255,214,150,0)');
   ctx.fillStyle = sky;
   ctx.fillRect(camX - 20, camY - 60, cw + 40, ch * 0.3 + 60);
-  const vg = ctx.createRadialGradient(player.x, player.y, cw * 0.3, player.x, player.y, cw * 0.78);
+  // drifting sun dapples: large soft light blobs that slowly wander — reads
+  // as cloud shadows moving over the field, makes the ground feel alive
+  ctx.globalCompositeOperation = 'lighter';
+  const dapT = performance.now() / 1000;
+  for (let i = 0; i < 3; i++) {
+    const dx3 = camX + cw * (0.25 + 0.28 * i) + Math.sin(dapT * 0.11 + i * 2.1) * 90;
+    const dy3 = camY + ch * (0.3 + 0.22 * ((i + 1) % 2)) + Math.cos(dapT * 0.09 + i) * 70;
+    const dap = ctx.createRadialGradient(dx3, dy3, 0, dx3, dy3, 190);
+    dap.addColorStop(0, 'rgba(255,220,150,0.05)');
+    dap.addColorStop(1, 'rgba(255,220,150,0)');
+    ctx.fillStyle = dap;
+    ctx.fillRect(dx3 - 190, dy3 - 190, 380, 380);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  const vg = ctx.createRadialGradient(player.x, player.y, cw * 0.32, player.x, player.y, cw * 0.85);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(20,14,8,0.38)');
+  vg.addColorStop(0.75, 'rgba(20,14,8,0.18)');
+  vg.addColorStop(1, 'rgba(20,14,8,0.42)');
   ctx.fillStyle = vg;
   ctx.fillRect(camX - 20, camY - 20, cw + 40, ch + 40);
   drawAmbientFront();
