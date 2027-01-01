@@ -1251,7 +1251,7 @@ function updateLoot(dt) {
       l.taken = true;
       if (l.type === 'coin') {
         player.coins += l.amt;
-        addFloat(l.x, l.y - 10, `+${l.amt}ðŸ’°`, '#e8c04a');
+        addFloat(l.x, l.y - 10, `+${l.amt} coins`, '#e8c04a');
         SFX.dmPickup(); // 'coin' never existed in the synth — it threw
       } else if (l.type === 'gun') {
         // same gun again = fresh magazine; switching guns swaps it
@@ -4089,8 +4089,8 @@ window.__modStage = 'mid-draw';
         ctx.translate(0, crouch);
       }
       // ECHO SIDE-RUN: echter Bein-Versatz (user's design) — oberer/unterer
-      // Sprite-Hälfte getrennt gezeichnet, Unterkörper stridet gegenläufig.
-      // Kein Kippen, keine Squash — sieht aus wie echtes Seitwärtslaufen.
+      // Sprite halves drawn separately, lower body strides against the top.
+      // No tilting, no squash — looks like real sideways running.
       const isEchoSide = false; // real sprites now, no squash hack
       if (isEchoSide) {
         const stridePhase = Math.floor(player.walkT * 8) % 4;   // 0..3
