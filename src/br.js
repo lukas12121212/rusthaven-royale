@@ -239,15 +239,32 @@ export function brUpdate(dt, api) {
       else if (tgt.isPlayer) {
         api.tryHitPlayer(f);
       } else {
-        // AI vs AI brawl (still happens — but the player looks 2x closer to
-        // every bot, so the human gets hunted first)
-        tgt.hp -= 8 * dt * (1 + f.level * .12) * (1 - Math.min(.6, tgt.gearArm * .05));
-        tgt.hitFlash = .15;
-        if (tgt.hp <= 0) killFighter(tgt, api, f.name);
+        // AI vs AI brawl: chunky strikes on a cooldown (like the player-vs-AI
+        // cadence) instead of a weak per-second drip — brawls resolve fast.
+        if (!f.strikeCd) f.strikeCd = 0;
+        f.strikeCd -= dt;
+        if (f.strikeCd <= 0) {
+          f.strikeCd = 0.9;
+          const hit = Math.round((8 + f.level * 2 + (f.gearAtk || 0) * 2) * (1 - Math.min(.6, (tgt.gearArm || 0) * .05)));
+          tgt.hp -= hit;
+          tgt.hitFlash = .15;
+          if (api.floatDmg) api.floatDmg(tgt.x, tgt.y - 46, '-' + hit, '#e8a13a');
+          if (tgt.hp <= 0) killFighter(tgt, api, f.name);
+        }
       }
     } else if (f.wander) {
       const d = Math.hypot(f.wander.x - f.x, f.wander.y - f.y);
       if (d > 20) { mx = (f.wander.x - f.x) / d; my = (f.wander.y - f.y) / d; }
+    }
+    // LOOTING: during grace, fighters grab nearby guns/gear like players do —
+    // arming themselves means the fight phase is a real gunfight, not 12
+    // shirtless brawlers slapping each other.
+    if (BR.phase === 'grace' && api.grabLoot) {
+      f.nextGrab = (f.nextGrab || 0) - dt;
+      if (f.nextGrab <= 0) {
+        f.nextGrab = 0.4 + Math.random() * 0.4;
+        api.grabLoot(f);
+      }
     }
     api.moveFighter(f, mx, my, dt);
     // level-up drip: fighters get stronger over time like the player farming

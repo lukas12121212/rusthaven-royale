@@ -413,6 +413,25 @@ function brApi() {
     player: { get x() { return player.x; }, get y() { return player.y; } },
     fx: (x, y, c) => fxBurst(x, y, { n: 2, color: c, speed: 60, size: 2.5, glow: 2, life: .4 }),
     moveFighter: (f, mx, my, dt) => moveEntity(f, mx * 110 * dt, my * 110 * dt),
+    // bots arm themselves: grab a gun or a better armor piece off the ground
+    grabLoot: (f) => {
+      let best = null, bd = 60; // only pickups right under their feet
+      for (const l of lootDrops) {
+        const d = Math.hypot(l.x - f.x, l.y - f.y);
+        if (d < bd) { bd = d; best = l; }
+      }
+      if (!best) return;
+      if (best.type === 'gear' && best.gear) {
+        const g = best.gear;
+        if (g.slot === 'attack' && (g.val || 0) > (f.gearAtk || 0)) { f.gearAtk = g.val; f.gearArm = f.gearArm || 0; }
+        else if (g.slot !== 'attack' && (g.val || 0) > (f.gearArm || 0)) { f.gearArm = g.val; f.gearAtk = f.gearAtk || 0; }
+        else return; // worse than what they carry — leave it for someone else
+        lootDrops.splice(lootDrops.indexOf(best), 1);
+        fxBurst(f.x, f.y - 20, { n: 4, color: g.color, speed: 60, size: 2, life: .3 });
+      } else if (best.type === 'coin') {
+        lootDrops.splice(lootDrops.indexOf(best), 1);
+      }
+    },
     tryHitPlayer: (f) => {
       // AI strike on the player, throttled by the attacker's own cooldown
       if (!f.strikeCd) f.strikeCd = 0;
@@ -681,6 +700,18 @@ function hurtPlayer(dmg, dx = 0, dy = 0) {
   addFloat(player.x, player.y - 52, `-${reduced}`, '#ff6a6a');
   if (reduced >= 8) trauma = Math.min(1, trauma + .25);
   SFX.hurt();
+  // SWARM PRESSURE: multiple attackers hitting you at once should HURT — each
+  // extra hit landing within 0.8s adds +30% of its damage on top. Solo hits
+  // stay normal; a 3-bot pack mauling you is deadly, like it should be.
+  const nowS = performance.now() / 1000;
+  if (nowS - (player.lastSwingHit || 0) < 0.8) {
+    const extra = Math.round(reduced * 0.3);
+    if (extra > 0) {
+      player.hp -= extra;
+      addFloat(player.x, player.y - 66, `-${extra} swarm!`, '#ff9a6a');
+    }
+  }
+  player.lastSwingHit = nowS;
 }
 function brZoneHurtPlayer(dt) {
   if (!BR.active || BR.phase !== 'fight') return; // grace = safe, zone is preview only
